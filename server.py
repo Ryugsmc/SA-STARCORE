@@ -18,8 +18,8 @@ from tokenizer import BPETokenizer
 with open("config.json", "r", encoding="utf-8") as f:
     CFG = json.load(f)
 
-CFG.setdefault("recall_top", 2)
-CFG.setdefault("recall_min_score", 0.05)
+CFG.setdefault("recall_top", 3)
+CFG.setdefault("recall_min_score", 0.01)
 CFG.setdefault("steps_per_chat", 2)
 
 tok = BPETokenizer(CFG["vocab_file"], CFG["model"]["vocab_size"])
@@ -151,19 +151,11 @@ def recall_knowledge(query):
                 tf = c_tokens.count(t)
                 score += CHUNK_IDF.get(t, 1.0) * (1.0 + math.log(tf))
         if score > 0:
-            scored.append((score / math.sqrt(max(1, len(c_set))), i, c))
+            scored.append((score, i, c))
     if not scored:
         return []
     scored.sort(reverse=True)
-    max_s = scored[0][0]
-    out = []
-    for s, i, c in scored:
-        if s / max_s < CFG["recall_min_score"]:
-            break
-        out.append(c)
-        if len(out) >= CFG["recall_top"]:
-            break
-    return out
+    return [c for _, _, c in scored[:CFG["recall_top"]]]
 
 
 def recall_facts(user_id, query):
@@ -268,12 +260,12 @@ def chat(req: ChatReq):
     text = tok.decode(new_ids).strip()
     is_gibberish = (
         (not text)
-        or len(text) < 15
-        or re.search(r"(.)\1{8,}", text)
-        or len(set(text.split())) < 3
+        or len(text) < 30
+        or re.search(r"(.)\1{6,}", text)
+        or len(set(text.split())) < 4
     )
     if is_gibberish and recalled_knowledge:
-        return ChatResp(reply=recalled_knowledge[0][:600], source="knowledge")
+        return ChatResp(reply=recalled_knowledge[0][:800], source="knowledge")
     if is_gibberish and recalled_facts:
         return ChatResp(reply="Yang aku ingat: " + "; ".join(recalled_facts), source="facts")
     return ChatResp(reply=text or "(belum ada jawaban)", source="model")
