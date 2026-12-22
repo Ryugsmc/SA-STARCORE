@@ -92,7 +92,8 @@ def test_reasoning():
     r1 = ReasoningEngine.try_solve("berapa 25 * 4 + 10")
     assert r1["handled"] and "110" in r1["answer"]
     r2 = ReasoningEngine.try_solve("Semua manusia adalah fana. Budi adalah manusia. Apakah Budi fana?")
-    assert r2["handled"] and "Ya" in r2["answer"]
+    assert r2.get("handled") is True, f"Silogisme tidak ditangani: {r2}"
+    assert "Ya" in r2["answer"]
     print("PASS test_reasoning")
 
 
