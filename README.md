@@ -1,42 +1,97 @@
 <div align="center">
 
 <a href="https://github.com/Ryugsmc/SA-STARCORE">
-  <img src="assets/starcord-banner.svg" width="100%" alt="SA-STARCORE Animated Banner"/>
+  <img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=700&size=26&duration=2800&pause=900&color=00F5D4&center=true&vCenter=true&width=840&lines=SA-STARCORE+%2F%2F+SA+Star+core-1;AI+Dari+Nol.+Bukan+API+atau+Model+Pihak+Lain.;Work+in+Progress.+Fork+%26+Kembangkan+Sendiri" alt="SA-STARCORE Typing Animation" />
 </a>
 
 <br/>
 
+[![Status WIP](https://img.shields.io/badge/Status-Work%20In%20Progress-090D16?style=for-the-badge&labelColor=111827&color=F59E0B)](#status-proyek)
+[![From Scratch](https://img.shields.io/badge/AI-From%20Scratch-090D16?style=for-the-badge&labelColor=111827&color=00F5D4)](#identitas-ai)
 [![PyTorch CPU](https://img.shields.io/badge/PyTorch-CPU-090D16?style=for-the-badge&logo=pytorch&logoColor=00F5D4)](https://pytorch.org/)
 [![Node.js 24](https://img.shields.io/badge/Node.js-24.x-090D16?style=for-the-badge&logo=node.js&logoColor=38BDF8)](https://nodejs.org/)
-[![Telegram Bot API](https://img.shields.io/badge/Raw%20Bot%20API-10.5-090D16?style=for-the-badge&logo=telegram&logoColor=F59E0B)](https://core.telegram.org/bots/api)
-[![Mode](https://img.shields.io/badge/Weights-From%20Scratch-090D16?style=for-the-badge&labelColor=111827&color=00F5D4)](#manifesto)
+[![Bot API 10.5](https://img.shields.io/badge/Telegram-Raw%20Bot%20API%2010.5-090D16?style=for-the-badge&logo=telegram&logoColor=F59E0B)](https://core.telegram.org/bots/api)
+[![Repo](https://img.shields.io/badge/Repo-Ryugsmc%2FSA--STARCORE-090D16?style=for-the-badge&logo=github&logoColor=E2E8F0)](https://github.com/Ryugsmc/SA-STARCORE)
 
 </div>
 
-> **Manifesto:** Tidak ada *pretrained weights*. Tidak ada *wrapper* API berbayar. **SA Star core-1** adalah eksperimen *sovereign AI* yang menyalakan *tokenizer* BPE, *Transformer decoder-only*, *pre-training queue*, *HTTP engine*, dan *gateway* Telegram langsung di atas CPU VPS.
+> **SA-STARCORE (`SA Star core-1`)** adalah AI yang dibangun dan dilatih dari nol—bukan API AI pihak lain, dan bukan *wrapper* atau turunan dari *pretrained weights* model luar.
 
 ---
 
-## Core Stack
+## Identitas AI
 
-| Layer | File | Spesifikasi |
+Proyek ini berfokus membuktikan alur AI mandiri dari fondasi paling dasar di atas CPU VPS:
+
+- **Dilatih dari nol (*from scratch*):** Tidak memakai *pretrained weights* milik organisasi/model lain dan tidak mengandalkan API LLM eksternal sebagai otak utamanya.
+- **Satu *stack* terpadu:** *Tokenizer* BPE, arsitektur *Transformer decoder-only* di PyTorch CPU, lapisan kognitif (`cognitive.py`), *pre-training* dari `knowledge/` + `data.json`, HTTP engine (`server.py`), serta *gateway* bot Telegram (`bot.js` via raw Bot API 10.5) berada dalam satu repositori.
+- **Jujur pada batasan:** Karena tumbuh dari nol di CPU, kualitas respons, kecepatan inferensi, dan stabilitas pelatihan bergantung langsung pada iterasi kode serta kualitas korpus yang dimasukkan.
+
+---
+
+## Status Proyek
+
+> **Masih dalam pengembangan (WIP).** Struktur file, alur *training queue*, format dataset, dan pengaturan di `config.json` masih terus berubah seiring eksperimen.
+
+- **Sudah ada:** `tokenizer.py` (BPE dari nol), `model.py` (*Transformer decoder-only* PyTorch CPU), `cognitive.py`, `train.py`, `server.py` (HTTP engine untuk *chat* & *training queue*), `bot.js`, `test_sa_starcore.py`, `config.json`, `requirements.txt`, dan folder `knowledge/`.
+- **Masih dikerjakan:** Peningkatan kualitas *convergence* dari nol, efisiensi antrean di CPU, kurasi dataset `knowledge/` + `data.json`, serta ketahanan jangka panjang.
+
+---
+
+## Pesan Terbuka
+
+Proyek ini masih dalam tahap pengembangan. **Kalau mau ngembangin sendiri, silakan.**
+
+- Kamu bebas me-*fork* repositori ini, memodifikasi arsitektur, mengganti *tokenizer* atau *hyperparameter*, mengoptimasi *inference* CPU, maupun menyesuaikan *workflow* pelatihan sesuai kebutuhanmu.
+- Tidak ada aturan kaku harus mengikuti arah awal—perlakukan saja sebagai *base* eksperimen.
+- Jika punya perbaikan *bug*, ide baru, atau hasil uji coba yang menarik, silakan buka *issue* atau *pull request*.
+
+---
+
+## Peta Alur Sistem
+
+```text
+                ┌──────────────────────────┐
+                │  knowledge/ + data.json  │
+                └────────────┬─────────────┘
+                             │
+                             ▼
+                      [ tokenizer.py ]  ── BPE dari nol
+                             │
+                             ▼
+                        [ train.py ]    ── pre-training lokal
+              ┌──────────────┴──────────────┐
+              ▼                             ▼
+        [ model.py ]                 [ cognitive.py ]
+  Transformer decoder-only        Lapisan kognitif & konteks
+              │                             │
+              └──────────────┬──────────────┘
+                             ▼
+                       [ server.py ]    ── HTTP engine (chat + training queue)
+                             ▲
+                             │ HTTP / JSON
+                        [ bot.js ]      ── Telegram raw Bot API 10.5 (Node.js 24)
+```
+
+---
+
+## Anatomi Repositori
+
+| Berkas / Direktori | Peran | Catatan Teknis |
 | :--- | :--- | :--- |
-| **Tokenization** | `tokenizer.py` | BPE dari nol |
-| **Architecture** | `model.py` | *Transformer decoder-only* (PyTorch CPU) |
-| **Cognition** | `cognitive.py` | Kontrol konteks & perilaku respons |
-| **Training** | `train.py` | *Pre-training* dari `knowledge/` + `data.json` |
-| **Engine** | `server.py` | HTTP server (*chat* + *training queue*) |
-| **Gateway** | `bot.js` | Telegram raw Bot API 10.5 (Node.js 24) |
-| **QA** | `test_sa_starcore.py` | Pengujian fungsional lokal |
-| **Config** | `config.json` | Parameter runtime & kredensial |
-
-<details>
-<summary><b>Directory Tree</b></summary>
+| `tokenizer.py` | BPE *tokenizer* dari nol | Segmentasi subword sebelum masuk ke embedding |
+| `model.py` | *Transformer decoder-only* | Arsitektur inti di atas PyTorch CPU |
+| `cognitive.py` | Lapisan kognitif | Orkestrasi konteks & perilaku respons |
+| `train.py` | *Pre-training pipeline* | Mengolah korpus dari `knowledge/` dan `data.json` |
+| `server.py` | *HTTP engine* | Menyatukan jalur *chat* dan *training queue* |
+| `bot.js` | *Telegram gateway* | Raw Bot API 10.5 di atas Node.js 24 |
+| `test_sa_starcore.py` | Pengujian | Validasi cepat komponen inti |
+| `knowledge/` | Basis pengetahuan | Korpus domain & materi pelatihan |
+| `config.json` | Konfigurasi runtime | Token, port, dan parameter antrean |
+| `requirements.txt` | Dependensi Python | Paket inti untuk *train* & *server* |
 
 ```text
 SA-STARCORE/
-├── assets/
-│   └── starcord-banner.svg
 ├── knowledge/
 ├── .gitignore
 ├── README.md
@@ -51,70 +106,62 @@ SA-STARCORE/
 └── train.py
 ```
 
-</details>
+---
+
+## Persyaratan Sistem
+
+- **OS:** Linux VPS (Ubuntu/Debian disarankan)
+- **Python:** Python 3 (`venv` & `pip`)
+- **Node.js:** v24.x
+- **Utilitas:** `git`, `curl`, `nano`, `tmux`
 
 ---
 
-## Execution Flow
+## Instalasi & Deployment (VPS / Termius)
 
-```text
-[knowledge/ + data.json] ──▶ tokenizer.py ──▶ train.py
-                                                  │
-                 ┌────────────────────────────────┴────────────────┐
-                 ▼                                                 ▼
-             model.py                                        cognitive.py
-                 └────────────────────────────────┬────────────────┘
-                                                  ▼
-                                              server.py  ◀──▶  bot.js (Telegram)
-```
-
----
-
-## Deploy (VPS / Termius)
-
-<details>
-<summary><b>1. Base Packages & Node.js 24</b></summary>
+### 1. Siapkan paket sistem & Node.js 24
 
 ```bash
 apt update && apt install -y git curl nano python3 python3-venv python3-pip tmux
 curl -fsSL [https://deb.nodesource.com/setup_24.x](https://deb.nodesource.com/setup_24.x) | bash - && apt install -y nodejs
 ```
 
-</details>
-
-<details>
-<summary><b>2. Clone, Config & Pre-train</b></summary>
+### 2. Clone repositori & atur konfigurasi
 
 ```bash
 git clone [https://github.com/Ryugsmc/SA-STARCORE.git](https://github.com/Ryugsmc/SA-STARCORE.git)
 cd SA-STARCORE
 nano config.json
+```
 
+### 3. Bangun lingkungan Python & jalankan pre-training awal
+
+```bash
 python3 -m venv venv
 source venv/bin/activate
 pip install -r requirements.txt
 python3 train.py
 ```
 
-</details>
-
-<details>
-<summary><b>3. Run Engine & Bot (tmux)</b></summary>
+### 4. Jalankan Engine dan Bot di `tmux`
 
 ```bash
-# Engine (chat + training queue)
+# Sesi 1: HTTP engine (chat + training queue)
 tmux new -s engine
 source venv/bin/activate && python3 server.py
+```
 
-# Bot (sesi terpisah)
+Keluar dari sesi tanpa menghentikan proses: tekan `Ctrl + B`, lalu `D`.
+
+```bash
+# Sesi 2: Telegram bot (raw Bot API 10.5)
 tmux new -s bot
 node bot.js
 ```
 
-</details>
+Keluar dari sesi tanpa menghentikan proses: tekan `Ctrl + B`, lalu `D`.
 
-<details>
-<summary><b>4. Test & Attach</b></summary>
+### 5. Pemantauan, Pengujian & Troubleshooting Singkat
 
 ```bash
 tmux ls
@@ -125,12 +172,14 @@ source venv/bin/activate
 python3 test_sa_starcore.py
 ```
 
-</details>
+- **Bot tidak merespons:** Pastikan sesi `engine` masih hidup dan konfigurasi *endpoint* di `config.json` sinkron.
+- **Pelatihan lambat / RAM menipis:** Perkecil *batch* atau pecah korpus di `knowledge/` menjadi beberapa tahap.
 
 ---
 
-<div align="center">
+## Catatan Penulis
 
-`Ryugsmc/SA-STARCORE` · Self-hosted neural experiment
+Repositori ini masih dalam pengembangan aktif sebagai ruang eksperimen **SA Star core-1**. Kalau mau ngembangin sendiri, silakan *fork* dan lanjutkan sesuai versimu.
 
-</div>
+- **Maintainer:** [@Ryugsmc](https://github.com/Ryugsmc)
+- **Repository:** [github.com/Ryugsmc/SA-STARCORE](https://github.com/Ryugsmc/SA-STARCORE)
