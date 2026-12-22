@@ -17,7 +17,10 @@ STOPWORDS = {
 }
 
 SUFFIXES = ("nya", "kan", "an", "lah", "kah", "pun", "i")
-PREFIXES = ("meng", "meny", "mem", "men", "me", "peng", "peny", "pem", "pen", "pe", "ber", "be", "di", "ter", "ke", "se")
+PREFIXES = (
+    "meng", "meny", "mem", "men", "me", "peng", "peny", "pem", "pen", "pe",
+    "ber", "be", "di", "ter", "ke", "se",
+)
 
 
 def light_stem(word):
@@ -363,7 +366,11 @@ class ReasoningEngine:
         low = re.sub(r"\b(kali|dikali|times)\b", "*", low)
         low = re.sub(r"\b(bagi|dibagi|divided by)\b", "/", low)
         low = re.sub(r"\b(pangkat)\b", "**", low)
-        m = re.search(r"(-?\d+(?:\.\d+)?\s*(?:\+|\-|\*|/|\*\*|%)\s*-?\d+(?:\.\d+)?(?:\s*(?:\+|\-|\*|/|%)\s*-?\d+(?:\.\d+)?)*)", low)
+
+        m = re.search(
+            r"(-?\d+(?:\.\d+)?\s*(?:\+|\-|\*|/|\*\*|%)\s*-?\d+(?:\.\d+)?(?:\s*(?:\+|\-|\*|/|%)\s*-?\d+(?:\.\d+)?)*)",
+            low,
+        )
         if m:
             expr = m.group(1).strip()
             if re.fullmatch(r"[0-9\.\+\-\*/%\(\)\s]+|\*\*", expr):
@@ -381,21 +388,24 @@ class ReasoningEngine:
                 except Exception:
                     pass
 
-        syl = re.search(
-            r"semua\s+([a-z0-9_]+)\s+adalah\s+([a-z0-9_]+).*?([a-z0-9_]+)\s+adalah\s+([a-z0-9_]+).*?(?:apakah|apakah benar)\s+([a-z0-9_]+)\s+([a-z0-9_]+)",
-            low,
-        )
-        if syl:
-            a, b, c, d, e, f = syl.groups()
-            if c == a and d == b:
-                if e == a and f == b:
-                    return {
-                        "handled": True,
-                        "answer": f"Ya, benar. Karena semua {a} adalah {b}, dan {c} adalah {a}, maka {e} adalah {f}.",
-                        "steps": f"Premis 1: semua {a} -> {b}; Premis 2: {c} -> {a}; Kesimpulan: {e} -> {f}",
-                        "confidence": 0.95,
-                        "source": "reasoning",
-                    }
+        syl_all = re.search(r"semua\s+([a-z0-9_]+)\s+adalah\s+([a-z0-9_]+)", low)
+        syl_inst = None
+        if syl_all:
+            rest = low[syl_all.end():]
+            syl_inst = re.search(r"([a-z0-9_]+)\s+adalah\s+([a-z0-9_]+)", rest)
+        syl_q = re.search(r"(?:apakah|apakah benar)\s+([a-z0-9_]+)\s+([a-z0-9_]+)", low)
+        if syl_all and syl_inst and syl_q:
+            a, b = syl_all.groups()
+            c, d = syl_inst.groups()
+            e, f = syl_q.groups()
+            if c == a and d == b and e == c and f == b:
+                return {
+                    "handled": True,
+                    "answer": f"Ya, benar. Karena semua {a} adalah {b}, dan {c} adalah {a}, maka {e} adalah {f}.",
+                    "steps": f"Premis 1: semua {a} -> {b}; Premis 2: {c} -> {a}; Kesimpulan: {e} -> {f}",
+                    "confidence": 0.95,
+                    "source": "reasoning",
+                }
         return {"handled": False}
 
 
@@ -474,7 +484,12 @@ class SelfEvaluator:
         cand = (candidate or "").strip()
         reasons = []
         if not cand:
-            return {"passed": False, "score": 0.0, "reasons": ["kosong"], "fallback": "Maaf, saya belum memiliki informasi yang cukup untuk menjawab itu."}
+            return {
+                "passed": False,
+                "score": 0.0,
+                "reasons": ["kosong"],
+                "fallback": "Maaf, saya belum memiliki informasi yang cukup untuk menjawab itu.",
+            }
 
         if len(cand) < 12:
             reasons.append("terlalu pendek")
@@ -494,7 +509,13 @@ class SelfEvaluator:
         if reasons:
             grounded = SelfEvaluator.pick_grounded(query, knowledge_results, facts)
             if grounded:
-                return {"passed": False, "score": 0.2, "reasons": reasons, "fallback": grounded["text"], "source": grounded["source"]}
+                return {
+                    "passed": False,
+                    "score": 0.2,
+                    "reasons": reasons,
+                    "fallback": grounded["text"],
+                    "source": grounded["source"],
+                }
             return {
                 "passed": False,
                 "score": 0.1,
