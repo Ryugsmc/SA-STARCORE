@@ -33,7 +33,7 @@ source venv/bin/activate && python3 server.py
 
 tmux new -s bot
 node bot.js
-
+```
 
 ---
 
