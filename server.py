@@ -341,6 +341,17 @@ def save():
     save_weights()
     return {"saved": True}
 
+@app.post("/reload")
+def reload_config():
+    global CFG
+    with open("config.json", "r", encoding="utf-8") as f:
+        new_cfg = json.load(f)
+    for k in ("temperature", "top_k", "max_gen_tokens", "rep_penalty", "recall_top", "recall_min_score", "steps_per_chat"):
+        if k in new_cfg:
+            CFG[k] = new_cfg[k]
+    rebuild_knowledge_index()
+    return {"reloaded": True, "chunks": len(CHUNKS)}
+
 
 @app.get("/status", response_model=StatusResp)
 def status():
