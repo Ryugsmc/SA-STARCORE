@@ -388,16 +388,28 @@ class ReasoningEngine:
                 except Exception:
                     pass
 
-        syl_all = re.search(r"semua\s+([a-z0-9_]+)\s+adalah\s+([a-z0-9_]+)", low)
-        syl_inst = None
-        if syl_all:
-            rest = low[syl_all.end():]
-            syl_inst = re.search(r"([a-z0-9_]+)\s+adalah\s+([a-z0-9_]+)", rest)
-        syl_q = re.search(r"(?:apakah|apakah benar)\s+([a-z0-9_]+)\s+([a-z0-9_]+)", low)
-        if syl_all and syl_inst and syl_q:
-            a, b = syl_all.groups()
-            c, d = syl_inst.groups()
-            e, f = syl_q.groups()
+        sents = [s.strip().lower() for s in re.split(r"(?<=[.!?])\s+|\n+", q) if s.strip()]
+        universal = None
+        instance = None
+        question = None
+        for s in sents:
+            s_clean = s.rstrip("?.!")
+            mu = re.match(r"^semua\s+([a-z0-9_]+)\s+adalah\s+([a-z0-9_]+)$", s_clean)
+            if mu:
+                universal = mu.groups()
+                continue
+            mq = re.match(r"^(?:apakah|apakah benar)\s+([a-z0-9_]+)\s+(?:adalah\s+)?([a-z0-9_]+)$", s_clean)
+            if mq:
+                question = mq.groups()
+                continue
+            mi = re.match(r"^([a-z0-9_]+)\s+adalah\s+(?:sebuah\s+|seorang\s+)?([a-z0-9_]+)$", s_clean)
+            if mi:
+                instance = mi.groups()
+
+        if universal and instance and question:
+            a, b = universal
+            c, d = instance
+            e, f = question
             if c == a and d == b and e == c and f == b:
                 return {
                     "handled": True,
