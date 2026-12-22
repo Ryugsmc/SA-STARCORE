@@ -19,7 +19,7 @@ with open("config.json", "r", encoding="utf-8") as f:
     CFG = json.load(f)
 
 CFG.setdefault("recall_top", 2)
-CFG.setdefault("recall_min_score", 0.2)
+CFG.setdefault("recall_min_score", 0.05)
 CFG.setdefault("steps_per_chat", 2)
 
 tok = BPETokenizer(CFG["vocab_file"], CFG["model"]["vocab_size"])
@@ -88,7 +88,9 @@ CHUNK_IDF = {}
 
 
 def tokenize_for_match(text):
-    return re.findall(r"[a-z0-9]+", text.lower())
+    text = text.lower()
+    text = re.sub(r"[^a-z0-9]+", " ", text)
+    return text.split()
 
 
 def rebuild_knowledge_index():
@@ -264,9 +266,14 @@ def chat(req: ChatReq):
     )
     new_ids = out[0, len(ids):].tolist()
     text = tok.decode(new_ids).strip()
-    is_gibberish = (not text) or len(text) < 4 or re.search(r"(.)\1{8,}", text)
+    is_gibberish = (
+        (not text)
+        or len(text) < 15
+        or re.search(r"(.)\1{8,}", text)
+        or len(set(text.split())) < 3
+    )
     if is_gibberish and recalled_knowledge:
-        return ChatResp(reply="Dari pengetahuan: " + recalled_knowledge[0][:600], source="knowledge")
+        return ChatResp(reply=recalled_knowledge[0][:600], source="knowledge")
     if is_gibberish and recalled_facts:
         return ChatResp(reply="Yang aku ingat: " + "; ".join(recalled_facts), source="facts")
     return ChatResp(reply=text or "(belum ada jawaban)", source="model")
