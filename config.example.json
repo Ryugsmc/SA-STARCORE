@@ -1,0 +1,31 @@
+{
+  "bot_token": "ISI_BOT_TOKEN",
+  "engine_url": "http://127.0.0.1:8000",
+  "knowledge_dir": "knowledge",
+  "data_file": "data.json",
+  "vocab_file": "vocab.json",
+  "weights_file": "weights.pt",
+  "max_gen_tokens": 160,
+  "temperature": 0.9,
+  "top_k": 40,
+  "rep_penalty": 1.3,
+  "model": {
+    "vocab_size": 4096,
+    "context_len": 128,
+    "embed_dim": 192,
+    "num_heads": 6,
+    "num_layers": 4,
+    "ffn_dim": 768,
+    "dropout": 0.1
+  },
+  "train": {
+    "batch_size": 8,
+    "grad_accum": 4,
+    "lr": 3e-4,
+    "min_lr": 3e-5,
+    "weight_decay": 0.01,
+    "max_epochs": 3,
+    "log_every": 20,
+    "save_every": 200
+  }
+}
