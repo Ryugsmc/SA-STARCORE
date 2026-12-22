@@ -1,7 +1,7 @@
 <div align="center">
 
 <a href="https://github.com/Ryugsmc/SA-STARCORE">
-  <img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=700&size=26&duration=2800&pause=900&color=00F5D4&center=true&vCenter=true&width=840&lines=SA-STARCORE+%2F%2F+SA+Star+core-1;AI+Dari+Nol.+Bukan+API+atau+Model+Pihak+Lain.;Work+in+Progress.+Fork+%26+Kembangkan+Sendiri" alt="SA-STARCORE Typing Animation" />
+  <img src="https://readme-typing-svg.demolab.com?font=JetBrains+Mono&weight=700&size=26&duration=2800&pause=900&color=00F5D4&center=true&vCenter=true&width=840&lines=SA-STARCORE+%2F%2F+SA+Star+core-1;AI+Dari+Nol.+Bukan+API+atau+Model+Pihak+Lain.;Work+in+Progress.+Fork+%26+Kembangkan+Dengan+Kredit" alt="SA-STARCORE Typing Animation" />
 </a>
 
 <br/>
@@ -38,13 +38,14 @@ Proyek ini berfokus membuktikan alur AI mandiri dari fondasi paling dasar di ata
 
 ---
 
-## Pesan Terbuka
+## Pesan Terbuka & Batas Kepemilikan
 
-Proyek ini masih dalam tahap pengembangan. **Kalau mau ngembangin sendiri, silakan.**
+Proyek ini masih dalam pengembangan. **Kalau mau ngembangin sendiri, silakan—tapi jangan di-claim.**
 
-- Kamu bebas me-*fork* repositori ini, memodifikasi arsitektur, mengganti *tokenizer* atau *hyperparameter*, mengoptimasi *inference* CPU, maupun menyesuaikan *workflow* pelatihan sesuai kebutuhanmu.
-- Tidak ada aturan kaku harus mengikuti arah awal—perlakukan saja sebagai *base* eksperimen.
-- Jika punya perbaikan *bug*, ide baru, atau hasil uji coba yang menarik, silakan buka *issue* atau *pull request*.
+- **Boleh dikembangkan, wajib beri kredit:** Kamu bebas me-*fork*, memodifikasi, atau membangun versi turunan sendiri, selama tetap mencantumkan atribusi ke repositori asli (`Ryugsmc/SA-STARCORE`) dan pembuat awalnya.
+- **Dilarang rebrand / ngaku buatan sendiri:** Jangan mengunggah ulang kode, arsitektur, atau *fork* proyek ini seolah-olah itu hasil rakitan atau ide orisinalmu sendiri.
+- **Catatan hukum singkat:** Teks di `README.md` ini adalah batas etika & atribusi; untuk kepastian lisensi yang mengikat, pastikan file `LICENSE` di repositori sesuai dengan aturan yang kamu inginkan.
+- **Kontribusi:** Kalau ada perbaikan *bug*, optimasi CPU, atau ide menarik, silakan buka *issue* atau *pull request*.
 
 ---
 
@@ -179,7 +180,7 @@ python3 test_sa_starcore.py
 
 ## Catatan Penulis
 
-Repositori ini masih dalam pengembangan aktif sebagai ruang eksperimen **SA Star core-1**. Kalau mau ngembangin sendiri, silakan *fork* dan lanjutkan sesuai versimu.
+Repositori ini masih dalam pengembangan aktif sebagai ruang eksperimen **SA Star core-1**. Silakan kembangkan sendiri dengan tetap menjaga kredit ke sumber aslinya.
 
 - **Maintainer:** [@Ryugsmc](https://github.com/Ryugsmc)
 - **Repository:** [github.com/Ryugsmc/SA-STARCORE](https://github.com/Ryugsmc/SA-STARCORE)
