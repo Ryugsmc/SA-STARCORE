@@ -6,12 +6,16 @@
 
 <br/>
 
-[![Status WIP](https://img.shields.io/badge/Status-Work%20In%20Progress-090D16?style=for-the-badge&labelColor=111827&color=F59E0B)](#status-proyek)
-[![From Scratch](https://img.shields.io/badge/AI-From%20Scratch-090D16?style=for-the-badge&labelColor=111827&color=00F5D4)](#identitas-ai)
-[![PyTorch CPU](https://img.shields.io/badge/PyTorch-CPU-090D16?style=for-the-badge&logo=pytorch&logoColor=00F5D4)](https://pytorch.org/)
-[![Node.js 24](https://img.shields.io/badge/Node.js-24.x-090D16?style=for-the-badge&logo=node.js&logoColor=38BDF8)](https://nodejs.org/)
-[![Bot API 10.5](https://img.shields.io/badge/Telegram-Raw%20Bot%20API%2010.5-090D16?style=for-the-badge&logo=telegram&logoColor=F59E0B)](https://core.telegram.org/bots/api)
-[![Repo](https://img.shields.io/badge/Repo-Ryugsmc%2FSA--STARCORE-090D16?style=for-the-badge&logo=github&logoColor=E2E8F0)](https://github.com/Ryugsmc/SA-STARCORE)
+[![Status WIP](https://img.shields.io/badge/STATUS-WORK%20IN%20PROGRESS-090D16?style=for-the-badge&labelColor=111827&color=F59E0B)](#02--status-proyek--work-in-progress)
+[![From Scratch](https://img.shields.io/badge/ORIGIN-AI%20FROM%20SCRATCH-090D16?style=for-the-badge&labelColor=111827&color=00F5D4)](#01--identitas-ai--fondasi-mandiri)
+[![PyTorch CPU](https://img.shields.io/badge/PYTORCH-CPU-090D16?style=for-the-badge&logo=pytorch&logoColor=00F5D4)](https://pytorch.org/)
+[![Node.js 24](https://img.shields.io/badge/NODE-24.x-090D16?style=for-the-badge&logo=node.js&logoColor=38BDF8)](https://nodejs.org/)
+[![Bot API 10.5](https://img.shields.io/badge/BOT%20API-10.5%20RAW-090D16?style=for-the-badge&logo=telegram&logoColor=F59E0B)](https://core.telegram.org/bots/api)
+[![Repo](https://img.shields.io/badge/REPO-Ryugsmc%2FSA--STARCORE-090D16?style=for-the-badge&logo=github&logoColor=E2E8F0)](https://github.com/Ryugsmc/SA-STARCORE)
+
+<br/>
+
+<img src="https://capsule-render.vercel.app/api?type=rect&color=0:00F5D4,50:0284C7,100:F59E0B&height=6&section=header" width="100%" alt="Neon Divider"/>
 
 </div>
 
@@ -19,7 +23,7 @@
 
 ---
 
-## Identitas AI
+<img src="https://capsule-render.vercel.app/api?type=venom&color=0:0F172A,100:00F5D4&height=44&section=header&text=01%20%C2%B7%20IDENTITAS%20AI%20%26%20FONDASI%20MANDIRI&fontSize=16&fontAlign=3&fontAlignY=62" alt="01 Identitas AI"/>
 
 Proyek ini berfokus membuktikan alur AI mandiri dari fondasi paling dasar di atas CPU VPS:
 
@@ -29,7 +33,7 @@ Proyek ini berfokus membuktikan alur AI mandiri dari fondasi paling dasar di ata
 
 ---
 
-## Status Proyek
+<img src="https://capsule-render.vercel.app/api?type=venom&color=0:0F172A,100:F59E0B&height=44&section=header&text=02%20%C2%B7%20STATUS%20PROYEK%20%E2%80%94%20WIP&fontSize=16&fontAlign=3&fontAlignY=62" alt="02 Status Proyek"/>
 
 > **Masih dalam pengembangan (WIP).** Struktur file, alur *training queue*, format dataset, dan pengaturan di `config.json` masih terus berubah seiring eksperimen.
 
@@ -38,18 +42,21 @@ Proyek ini berfokus membuktikan alur AI mandiri dari fondasi paling dasar di ata
 
 ---
 
-## Pesan Terbuka & Batas Kepemilikan
+<img src="https://capsule-render.vercel.app/api?type=venom&color=0:0F172A,100:EF4444&height=44&section=header&text=03%20%C2%B7%20PESAN%20TERBUKA%20%26%20BATAS%20KLAIM&fontSize=16&fontAlign=3&fontAlignY=62" alt="03 Pesan Terbuka"/>
 
 Proyek ini masih dalam pengembangan. **Kalau mau ngembangin sendiri, silakan—tapi jangan di-claim.**
 
-- **Boleh dikembangkan, wajib beri kredit:** Kamu bebas me-*fork*, memodifikasi, atau membangun versi turunan sendiri, selama tetap mencantumkan atribusi ke repositori asli (`Ryugsmc/SA-STARCORE`) dan pembuat awalnya.
-- **Dilarang rebrand / ngaku buatan sendiri:** Jangan mengunggah ulang kode, arsitektur, atau *fork* proyek ini seolah-olah itu hasil rakitan atau ide orisinalmu sendiri.
-- **Catatan hukum singkat:** Teks di `README.md` ini adalah batas etika & atribusi; untuk kepastian lisensi yang mengikat, pastikan file `LICENSE` di repositori sesuai dengan aturan yang kamu inginkan.
+```diff
++ BOLEH   : Fork, eksperimen, modifikasi, dan kembangkan sendiri dengan kredit ke Ryugsmc/SA-STARCORE.
+- DILARANG: Rebrand, hapus atribusi, atau mengaku ini hasil rakitan/ide orisinalmu sendiri.
+! CATATAN : Tambahkan file LICENSE di repo untuk perlindungan hak cipta yang lebih mengikat.
+```
+
 - **Kontribusi:** Kalau ada perbaikan *bug*, optimasi CPU, atau ide menarik, silakan buka *issue* atau *pull request*.
 
 ---
 
-## Peta Alur Sistem
+<img src="https://capsule-render.vercel.app/api?type=venom&color=0:0F172A,100:38BDF8&height=44&section=header&text=04%20%C2%B7%20PETA%20ALUR%20SISTEM%20%26%20PIPELINE&fontSize=16&fontAlign=3&fontAlignY=62" alt="04 Peta Alur"/>
 
 ```text
                 ┌──────────────────────────┐
@@ -76,7 +83,7 @@ Proyek ini masih dalam pengembangan. **Kalau mau ngembangin sendiri, silakan—t
 
 ---
 
-## Anatomi Repositori
+<img src="https://capsule-render.vercel.app/api?type=venom&color=0:0F172A,100:A855F7&height=44&section=header&text=05%20%C2%B7%20ANATOMI%20REPOSITORI%20%26%20FILE&fontSize=16&fontAlign=3&fontAlignY=62" alt="05 Anatomi Repositori"/>
 
 | Berkas / Direktori | Peran | Catatan Teknis |
 | :--- | :--- | :--- |
@@ -109,7 +116,7 @@ SA-STARCORE/
 
 ---
 
-## Persyaratan Sistem
+<img src="https://capsule-render.vercel.app/api?type=venom&color=0:0F172A,100:22C55E&height=44&section=header&text=06%20%C2%B7%20PERSYARATAN%20SISTEM&fontSize=16&fontAlign=3&fontAlignY=62" alt="06 Persyaratan Sistem"/>
 
 - **OS:** Linux VPS (Ubuntu/Debian disarankan)
 - **Python:** Python 3 (`venv` & `pip`)
@@ -118,16 +125,16 @@ SA-STARCORE/
 
 ---
 
-## Instalasi & Deployment (VPS / Termius)
+<img src="https://capsule-render.vercel.app/api?type=venom&color=0:0F172A,100:00F5D4&height=44&section=header&text=07%20%C2%B7%20INSTALASI%20%26%20DEPLOYMENT%20VPS&fontSize=16&fontAlign=3&fontAlignY=62" alt="07 Instalasi"/>
 
-### 1. Siapkan paket sistem & Node.js 24
+#### 1. Siapkan paket sistem & Node.js 24
 
 ```bash
 apt update && apt install -y git curl nano python3 python3-venv python3-pip tmux
 curl -fsSL [https://deb.nodesource.com/setup_24.x](https://deb.nodesource.com/setup_24.x) | bash - && apt install -y nodejs
 ```
 
-### 2. Clone repositori & atur konfigurasi
+#### 2. Clone repositori & atur konfigurasi
 
 ```bash
 git clone [https://github.com/Ryugsmc/SA-STARCORE.git](https://github.com/Ryugsmc/SA-STARCORE.git)
@@ -135,7 +142,7 @@ cd SA-STARCORE
 nano config.json
 ```
 
-### 3. Bangun lingkungan Python & jalankan pre-training awal
+#### 3. Bangun lingkungan Python & jalankan pre-training awal
 
 ```bash
 python3 -m venv venv
@@ -144,7 +151,7 @@ pip install -r requirements.txt
 python3 train.py
 ```
 
-### 4. Jalankan Engine dan Bot di `tmux`
+#### 4. Jalankan Engine dan Bot di `tmux`
 
 ```bash
 # Sesi 1: HTTP engine (chat + training queue)
@@ -162,7 +169,7 @@ node bot.js
 
 Keluar dari sesi tanpa menghentikan proses: tekan `Ctrl + B`, lalu `D`.
 
-### 5. Pemantauan, Pengujian & Troubleshooting Singkat
+#### 5. Pemantauan, Pengujian & Troubleshooting Singkat
 
 ```bash
 tmux ls
@@ -178,9 +185,10 @@ python3 test_sa_starcore.py
 
 ---
 
-## Catatan Penulis
+<div align="center">
 
-Repositori ini masih dalam pengembangan aktif sebagai ruang eksperimen **SA Star core-1**. Silakan kembangkan sendiri dengan tetap menjaga kredit ke sumber aslinya.
+<img src="https://capsule-render.vercel.app/api?type=wave&color=0:070A12,50:0284C7,100:070A12&height=70&section=footer" width="100%" alt="Footer Wave"/>
 
-- **Maintainer:** [@Ryugsmc](https://github.com/Ryugsmc)
-- **Repository:** [github.com/Ryugsmc/SA-STARCORE](https://github.com/Ryugsmc/SA-STARCORE)
+**SA-STARCORE** · Maintainer: [@Ryugsmc](https://github.com/Ryugsmc) · [github.com/Ryugsmc/SA-STARCORE](https://github.com/Ryugsmc/SA-STARCORE)
+
+</div>
