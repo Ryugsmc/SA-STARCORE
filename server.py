@@ -303,6 +303,28 @@ def chat(req: ChatReq):
                 memory.save_chat_turn(uid, "assistant", ans["text"])
                 return ChatResp(reply=ans["text"], source="knowledge", confidence=0.9, sources=[ans["source"]])
 
+        grounded = safe_answer_from_kb(resolved_query, kb_results)
+
+        if grounded:
+            reply = grounded["text"]
+            source = "knowledge"
+            sources = [grounded["source"]]
+            confidence = 0.9
+            memory.save_chat_turn(uid, "user", user_msg)
+            memory.save_chat_turn(uid, "assistant", reply)
+            with DATA_LOCK:
+                DATA["raw_chats"].append({
+                    "user_id": uid,
+                    "user": user_msg,
+                    "ai": reply,
+                    "source": source,
+                    "ts": int(time.time() * 1000),
+                })
+                if len(DATA["raw_chats"]) > 1000:
+                    DATA["raw_chats"] = DATA["raw_chats"][-1000:]
+            save_data()
+            return ChatResp(reply=reply, source=source, confidence=confidence, sources=sources)
+
         if not kb_results and intent == "QUESTION" and facts:
             reply = "Yang saya ingat: " + "; ".join(facts)
             memory.save_chat_turn(uid, "user", user_msg)
@@ -330,15 +352,8 @@ def chat(req: ChatReq):
         gen_ids = out[0, len(prompt_ids):].tolist()
         raw_reply = tok.decode(gen_ids).strip()
 
-        grounded = safe_answer_from_kb(resolved_query, kb_results)
         ev = SelfEvaluator.evaluate(user_msg, raw_reply, kb_results, facts)
-
-        if grounded and (not ev["passed"] or ev["score"] < 0.6):
-            reply = grounded["text"]
-            source = "knowledge"
-            sources = [grounded["source"]]
-            confidence = 0.85
-        elif ev.get("fallback"):
+        if ev.get("fallback"):
             reply = ev["fallback"]
             source = ev.get("source", "fallback")
             sources = [ev["source"]] if ev.get("source") in ("knowledge", "memory") else []
@@ -346,7 +361,7 @@ def chat(req: ChatReq):
         else:
             reply = raw_reply
             source = "model"
-            sources = [grounded["source"]] if grounded else []
+            sources = []
             confidence = ev.get("score", 0.6)
 
         memory.save_chat_turn(uid, "user", user_msg)
