@@ -9,6 +9,7 @@
   "rep_penalty": 1.3,
   "recall_top": 2,
   "recall_min_score": 0.2,
+  "steps_per_chat": 4,
   "model": {
     "vocab_size": 2048,
     "context_len": 128,
