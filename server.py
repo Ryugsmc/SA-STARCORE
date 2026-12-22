@@ -194,11 +194,11 @@ def train_on_pairs(pairs, do_step=True):
     return total_loss / max(1, count)
 
 
-def enqueue_curated(user_id, user_msg, ai_msg):
+def enqueue_curated(user_id, user_msg, ai_msg, min_len=8):
     global pending_pairs
     user_msg = (user_msg or "").strip()
     ai_msg = (ai_msg or "").strip()
-    if not user_msg or not ai_msg:
+    if len(user_msg) < 2 or len(ai_msg) < min_len:
         return
     with TRAIN_LOCK:
         if len(train_queue) >= CFG["max_queue_size"]:
@@ -240,23 +240,7 @@ def worker_loop():
             print(f"[worker] error: {e}")
 
 
-def safe_answer_from_kb(query, kb_results):
-    if not kb_results:
-        return None
-    try:
-        ans = kb.extract_answer(query, kb_results)
-    except Exception:
-        ans = None
-    if not ans:
-        return None
-    text = (ans.get("text") or "").strip()
-    src = ans.get("source") or (kb_results[0].get("source") if kb_results else "")
-    if not text:
-        return None
-    return {"text": text, "source": str(src)}
-
-
-def answer_identity():
+def build_identity_answer():
     ident = kb.search(
         "SA Star core-1 identitas model neural dari nol",
         top_k=2,
@@ -265,26 +249,23 @@ def answer_identity():
     )
     if not ident:
         return None
-    best = None
+    for res in ident:
+        lines = [l.strip() for l in res["text"].split("\n") if l.strip()]
+        for i, l in enumerate(lines):
+            low = l.lower()
+            if low.startswith("user ") and i + 1 < len(lines) and lines[i + 1].lower().startswith("ai "):
+                return {"text": lines[i + 1][3:].strip(), "source": res["source"]}
     for res in ident:
         for sent in res["text"].split("\n"):
             s = sent.strip()
             low = s.lower()
-            if low.startswith("ai ") and len(s) > 10:
-                return {"text": s[3:].strip(), "source": res["source"]}
             if ("sa star core-1" in low or "sa starcore-1" in low) and "adalah" in low and not low.startswith("user"):
-                if best is None or len(s) > len(best["text"]):
-                    best = {"text": s, "source": res["source"]}
-    if best:
-        return best
-    ans = safe_answer_from_kb("SA Star core-1", ident)
-    if ans:
-        text = ans["text"]
-        low = text.lower()
-        if low.startswith("user "):
-            return {"text": "Saya SA Star core-1, model bahasa neural yang dilatih dari nol tanpa API eksternal.", "source": ans["source"]}
-        return ans
+                return {"text": s, "source": res["source"]}
     return None
+
+
+def context_facts_for_prompt(facts):
+    return list(facts)
 
 
 @app.post("/chat", response_model=ChatResp)
@@ -303,8 +284,7 @@ def chat(req: ChatReq):
             if ack:
                 memory.save_chat_turn(uid, "user", user_msg)
                 memory.save_chat_turn(uid, "assistant", ack)
-                if updates:
-                    enqueue_curated(uid, user_msg, ack)
+                enqueue_curated(uid, user_msg, ack, min_len=4)
                 return ChatResp(reply=ack, source="memory", confidence=0.95)
 
         if intent == "GREETING":
@@ -329,46 +309,20 @@ def chat(req: ChatReq):
         kb_results = kb.search(resolved_query, top_k=CFG["recall_top"], min_score=CFG["recall_min_score"])
 
         if intent == "IDENTITY":
-            ans = answer_identity()
-            if ans:
+            ident_ans = build_identity_answer()
+            if ident_ans:
+                reply = ident_ans["text"]
                 memory.save_chat_turn(uid, "user", user_msg)
-                memory.save_chat_turn(uid, "assistant", ans["text"])
-                return ChatResp(reply=ans["text"], source="knowledge", confidence=0.95, sources=[ans["source"]])
+                memory.save_chat_turn(uid, "assistant", reply)
+                return ChatResp(reply=reply, source="knowledge", confidence=0.95, sources=[ident_ans["source"]])
 
-        grounded = safe_answer_from_kb(resolved_query, kb_results)
-
-        if grounded:
-            reply = grounded["text"]
-            source = "knowledge"
-            sources = [grounded["source"]]
-            confidence = 0.9
-            memory.save_chat_turn(uid, "user", user_msg)
-            memory.save_chat_turn(uid, "assistant", reply)
-            with DATA_LOCK:
-                DATA["raw_chats"].append({
-                    "user_id": uid,
-                    "user": user_msg,
-                    "ai": reply,
-                    "source": source,
-                    "ts": int(time.time() * 1000),
-                })
-                if len(DATA["raw_chats"]) > 1000:
-                    DATA["raw_chats"] = DATA["raw_chats"][-1000:]
-            save_data()
-            return ChatResp(reply=reply, source=source, confidence=confidence, sources=sources)
-
-        if not kb_results and intent == "QUESTION" and facts:
-            reply = "Yang saya ingat: " + "; ".join(facts)
-            memory.save_chat_turn(uid, "user", user_msg)
-            memory.save_chat_turn(uid, "assistant", reply)
-            return ChatResp(reply=reply, source="memory", confidence=0.85)
-
+        prompt_chunks = [r["text"] for r in kb_results]
         prompt_ids = ContextEngine.build_prompt(
             tok,
             CFG,
             IDENTITY_LINE,
-            facts,
-            [r["text"] for r in kb_results],
+            context_facts_for_prompt(facts),
+            prompt_chunks,
             working,
             user_msg,
         )
@@ -390,11 +344,13 @@ def chat(req: ChatReq):
             source = ev.get("source", "fallback")
             sources = [ev["source"]] if ev.get("source") in ("knowledge", "memory") else []
             confidence = ev.get("score", 0.3)
+            trained = False
         else:
             reply = raw_reply
             source = "model"
             sources = []
             confidence = ev.get("score", 0.6)
+            trained = True
 
         memory.save_chat_turn(uid, "user", user_msg)
         memory.save_chat_turn(uid, "assistant", reply)
@@ -409,6 +365,9 @@ def chat(req: ChatReq):
             if len(DATA["raw_chats"]) > 1000:
                 DATA["raw_chats"] = DATA["raw_chats"][-1000:]
         save_data()
+
+        if trained:
+            enqueue_curated(uid, user_msg, reply)
 
         return ChatResp(reply=reply, source=source, confidence=float(confidence), sources=sources)
     except Exception as e:
@@ -426,7 +385,7 @@ def teach(req: TeachReq):
     uid = str(req.user_id)
     updates, ack = memory.extract_and_store(uid, req.fact)
     reply = (req.ai or "").strip() or ack or f"Baik, saya ingat: {req.fact}"
-    enqueue_curated(uid, req.fact, reply)
+    enqueue_curated(uid, req.fact, reply, min_len=4)
     return {"stored": True, "reply": reply}
 
 
