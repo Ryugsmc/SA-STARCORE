@@ -85,6 +85,8 @@ IDENTITY_LINE = (
     "Jawab jujur, ringkas, dan gunakan fakta atau konteks jika tersedia."
 )
 
+IDENTITY_FILES = ("00-identitas", "01-identitas", "03-dialog-identitas")
+
 
 class ChatReq(BaseModel):
     user_id: str
@@ -254,6 +256,37 @@ def safe_answer_from_kb(query, kb_results):
     return {"text": text, "source": str(src)}
 
 
+def answer_identity():
+    ident = kb.search(
+        "SA Star core-1 identitas model neural dari nol",
+        top_k=2,
+        min_score=0.0,
+        source_filter=IDENTITY_FILES,
+    )
+    if not ident:
+        return None
+    best = None
+    for res in ident:
+        for sent in res["text"].split("\n"):
+            s = sent.strip()
+            low = s.lower()
+            if low.startswith("ai ") and len(s) > 10:
+                return {"text": s[3:].strip(), "source": res["source"]}
+            if ("sa star core-1" in low or "sa starcore-1" in low) and "adalah" in low and not low.startswith("user"):
+                if best is None or len(s) > len(best["text"]):
+                    best = {"text": s, "source": res["source"]}
+    if best:
+        return best
+    ans = safe_answer_from_kb("SA Star core-1", ident)
+    if ans:
+        text = ans["text"]
+        low = text.lower()
+        if low.startswith("user "):
+            return {"text": "Saya SA Star core-1, model bahasa neural yang dilatih dari nol tanpa API eksternal.", "source": ans["source"]}
+        return ans
+    return None
+
+
 @app.post("/chat", response_model=ChatResp)
 def chat(req: ChatReq):
     try:
@@ -296,12 +329,11 @@ def chat(req: ChatReq):
         kb_results = kb.search(resolved_query, top_k=CFG["recall_top"], min_score=CFG["recall_min_score"])
 
         if intent == "IDENTITY":
-            ident = kb.search("SA Star core-1 identitas model neural dari nol", top_k=1, min_score=0.05)
-            ans = safe_answer_from_kb("SA Star core-1", ident)
+            ans = answer_identity()
             if ans:
                 memory.save_chat_turn(uid, "user", user_msg)
                 memory.save_chat_turn(uid, "assistant", ans["text"])
-                return ChatResp(reply=ans["text"], source="knowledge", confidence=0.9, sources=[ans["source"]])
+                return ChatResp(reply=ans["text"], source="knowledge", confidence=0.95, sources=[ans["source"]])
 
         grounded = safe_answer_from_kb(resolved_query, kb_results)
 
