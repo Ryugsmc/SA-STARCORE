@@ -4,6 +4,7 @@ import os
 import re
 import threading
 import time
+import traceback
 from typing import List
 
 import torch
@@ -38,7 +39,7 @@ model = Transformer(CFG["model"])
 
 if os.path.exists(CFG["weights_file"]):
     try:
-        ckpt = model.load(CFG["weights_file"])
+        model.load(CFG["weights_file"])
         print(f"[engine] loaded weights step={model.step}")
     except Exception as e:
         print(f"[engine] load weights gagal ({e}), fallback fresh model")
@@ -55,16 +56,18 @@ if os.path.exists(CFG["data_file"]):
     with open(CFG["data_file"], "r", encoding="utf-8") as f:
         DATA = json.load(f)
 else:
-    DATA = {"curated_pairs": [], "raw_chats": [], "facts": [], "chats": []}
+    DATA = {"curated_pairs": [], "raw_chats": [], "facts": [], "chats": {}}
 
 DATA.setdefault("curated_pairs", [])
 DATA.setdefault("raw_chats", [])
 DATA.setdefault("facts", [])
 DATA.setdefault("chats", {})
 
+
 def save_data():
     with DATA_LOCK:
         write_json_atomic(CFG["data_file"], DATA)
+
 
 memory = LayeredMemory(DATA, save_data)
 kb = HybridKnowledgeBase(CFG["knowledge_dir"])
@@ -191,14 +194,14 @@ def train_on_pairs(pairs, do_step=True):
 
 def enqueue_curated(user_id, user_msg, ai_msg):
     global pending_pairs
-    user_msg = user_msg.strip()
-    ai_msg = ai_msg.strip()
+    user_msg = (user_msg or "").strip()
+    ai_msg = (ai_msg or "").strip()
     if not user_msg or not ai_msg:
         return
     with TRAIN_LOCK:
         if len(train_queue) >= CFG["max_queue_size"]:
             return
-        item = {"user_id": user_id, "user": user_msg, "ai": ai_msg, "ts": int(time.time() * 1000)}
+        item = {"user_id": str(user_id), "user": user_msg, "ai": ai_msg, "ts": int(time.time() * 1000)}
         train_queue.append(item)
         pending_pairs = len(train_queue)
     with DATA_LOCK:
@@ -209,7 +212,7 @@ def enqueue_curated(user_id, user_msg, ai_msg):
 
 
 def worker_loop():
-    global pending_pairs, last_val_ppl
+    global pending_pairs
     while True:
         time.sleep(2)
         if pending_pairs < CFG["curated_train_threshold"]:
@@ -235,113 +238,147 @@ def worker_loop():
             print(f"[worker] error: {e}")
 
 
+def safe_answer_from_kb(query, kb_results):
+    if not kb_results:
+        return None
+    try:
+        ans = kb.extract_answer(query, kb_results)
+    except Exception:
+        ans = None
+    if not ans:
+        return None
+    text = (ans.get("text") or "").strip()
+    src = ans.get("source") or (kb_results[0].get("source") if kb_results else "")
+    if not text:
+        return None
+    return {"text": text, "source": str(src)}
+
+
 @app.post("/chat", response_model=ChatResp)
 def chat(req: ChatReq):
-    uid = str(req.user_id)
-    user_msg = req.message.strip()
-    if not user_msg:
-        return ChatResp(reply="Silakan kirim pesan.", source="system", confidence=1.0)
+    try:
+        uid = str(req.user_id)
+        user_msg = (req.message or "").strip()
+        if not user_msg:
+            return ChatResp(reply="Silakan kirim pesan.", source="system", confidence=1.0)
 
-    intent = ContextEngine.detect_intent(user_msg)
-    working = memory.get_working_memory(uid, CFG["history_turns"])
+        intent = ContextEngine.detect_intent(user_msg)
+        working = memory.get_working_memory(uid, CFG["history_turns"])
 
-    if intent == "TEACH":
-        updates, ack = memory.extract_and_store(uid, user_msg)
-        if ack:
-            memory.save_chat_turn(uid, "user", user_msg)
-            memory.save_chat_turn(uid, "assistant", ack)
-            if updates:
-                enqueue_curated(uid, user_msg, ack)
-            return ChatResp(reply=ack, source="memory", confidence=0.95)
+        if intent == "TEACH":
+            updates, ack = memory.extract_and_store(uid, user_msg)
+            if ack:
+                memory.save_chat_turn(uid, "user", user_msg)
+                memory.save_chat_turn(uid, "assistant", ack)
+                if updates:
+                    enqueue_curated(uid, user_msg, ack)
+                return ChatResp(reply=ack, source="memory", confidence=0.95)
 
-    resolved_query = ContextEngine.resolve_coreference(user_msg, working)
-
-    if intent == "REASONING":
-        res = ReasoningEngine.try_solve(user_msg)
-        if res.get("handled"):
-            reply = res["answer"]
-            if res.get("steps"):
-                reply += f"\n\nLangkah:\n{res['steps']}"
+        if intent == "GREETING":
+            reply = "Halo! Saya SA Star core-1. Ada yang bisa saya bantu?"
             memory.save_chat_turn(uid, "user", user_msg)
             memory.save_chat_turn(uid, "assistant", reply)
-            return ChatResp(reply=reply, source="reasoning", confidence=res.get("confidence", 0.95))
+            return ChatResp(reply=reply, source="identity", confidence=0.99)
 
-    facts = memory.recall_facts(uid, resolved_query, top_k=3)
-    kb_results = kb.search(resolved_query, top_k=CFG["recall_top"], min_score=CFG["recall_min_score"])
+        resolved_query = ContextEngine.resolve_coreference(user_msg, working)
 
-    if intent == "GREETING":
-        reply = "Halo! Saya SA Star core-1. Ada yang bisa saya bantu?"
-        memory.save_chat_turn(uid, "user", user_msg)
-        memory.save_chat_turn(uid, "assistant", reply)
-        return ChatResp(reply=reply, source="identity", confidence=0.99)
-
-    if intent == "IDENTITY":
-        ident = kb.search("SA Star core-1 identitas model neural dari nol", top_k=1, min_score=0.05)
-        if ident:
-            ans = kb.extract_answer("SA Star core-1", ident)
-            if ans:
-                reply = ans["text"]
+        if intent == "REASONING":
+            res = ReasoningEngine.try_solve(user_msg)
+            if res.get("handled"):
+                reply = res["answer"]
+                if res.get("steps"):
+                    reply += f"\n\nLangkah:\n{res['steps']}"
                 memory.save_chat_turn(uid, "user", user_msg)
                 memory.save_chat_turn(uid, "assistant", reply)
-                return ChatResp(reply=reply, source="knowledge", confidence=0.9, sources=[ans["source"]])
+                return ChatResp(reply=reply, source="reasoning", confidence=float(res.get("confidence", 0.95)))
 
-    prompt_ids = ContextEngine.build_prompt(
-        tok,
-        CFG,
-        IDENTITY_LINE,
-        facts,
-        [r["text"] for r in kb_results],
-        working,
-        user_msg,
-    )
-    idx = torch.tensor([prompt_ids], dtype=torch.long)
-    out = model.generate(
-        idx,
-        max_new_tokens=CFG["max_gen_tokens"],
-        temperature=CFG["temperature"],
-        top_k=CFG["top_k"],
-        top_p=CFG.get("top_p", 0.9),
-        rep_penalty=CFG["rep_penalty"],
-    )
-    gen_ids = out[0, len(prompt_ids):].tolist()
-    raw_reply = tok.decode(gen_ids).strip()
+        facts = memory.recall_facts(uid, resolved_query, top_k=3)
+        kb_results = kb.search(resolved_query, top_k=CFG["recall_top"], min_score=CFG["recall_min_score"])
 
-    if kb_results:
-        grounded = kb.extract_answer(resolved_query, kb_results)
-        if grounded and (not raw_reply or len(raw_reply) < 25 or SelfEvaluator.evaluate(user_msg, raw_reply, kb_results, facts)["score"] < 0.55):
+        if intent == "IDENTITY":
+            ident = kb.search("SA Star core-1 identitas model neural dari nol", top_k=1, min_score=0.05)
+            ans = safe_answer_from_kb("SA Star core-1", ident)
+            if ans:
+                memory.save_chat_turn(uid, "user", user_msg)
+                memory.save_chat_turn(uid, "assistant", ans["text"])
+                return ChatResp(reply=ans["text"], source="knowledge", confidence=0.9, sources=[ans["source"]])
+
+        if not kb_results and intent == "QUESTION" and facts:
+            reply = "Yang saya ingat: " + "; ".join(facts)
+            memory.save_chat_turn(uid, "user", user_msg)
+            memory.save_chat_turn(uid, "assistant", reply)
+            return ChatResp(reply=reply, source="memory", confidence=0.85)
+
+        prompt_ids = ContextEngine.build_prompt(
+            tok,
+            CFG,
+            IDENTITY_LINE,
+            facts,
+            [r["text"] for r in kb_results],
+            working,
+            user_msg,
+        )
+        idx = torch.tensor([prompt_ids], dtype=torch.long)
+        out = model.generate(
+            idx,
+            max_new_tokens=CFG["max_gen_tokens"],
+            temperature=CFG["temperature"],
+            top_k=CFG["top_k"],
+            top_p=CFG.get("top_p", 0.9),
+            rep_penalty=CFG["rep_penalty"],
+        )
+        gen_ids = out[0, len(prompt_ids):].tolist()
+        raw_reply = tok.decode(gen_ids).strip()
+
+        grounded = safe_answer_from_kb(resolved_query, kb_results)
+        ev = SelfEvaluator.evaluate(user_msg, raw_reply, kb_results, facts)
+
+        if grounded and (not ev["passed"] or ev["score"] < 0.6):
             reply = grounded["text"]
             source = "knowledge"
             sources = [grounded["source"]]
             confidence = 0.85
+        elif ev.get("fallback"):
+            reply = ev["fallback"]
+            source = ev.get("source", "fallback")
+            sources = [ev["source"]] if ev.get("source") in ("knowledge", "memory") else []
+            confidence = ev.get("score", 0.3)
         else:
-            ev = SelfEvaluator.evaluate(user_msg, raw_reply, kb_results, facts)
-            reply = ev.get("fallback") or raw_reply
-            source = ev.get("source", "model" if ev["passed"] else "fallback")
+            reply = raw_reply
+            source = "model"
             sources = [grounded["source"]] if grounded else []
-            confidence = ev["score"]
-    else:
-        ev = SelfEvaluator.evaluate(user_msg, raw_reply, [], facts)
-        reply = ev.get("fallback") or raw_reply
-        source = ev.get("source", "model" if ev["passed"] else "abstain")
-        sources = []
-        confidence = ev["score"]
+            confidence = ev.get("score", 0.6)
 
-    memory.save_chat_turn(uid, "user", user_msg)
-    memory.save_chat_turn(uid, "assistant", reply)
-    with DATA_LOCK:
-        DATA["raw_chats"].append({"user_id": uid, "user": user_msg, "ai": reply, "source": source, "ts": int(time.time() * 1000)})
-        if len(DATA["raw_chats"]) > 1000:
-            DATA["raw_chats"] = DATA["raw_chats"][-1000:]
-    save_data()
+        memory.save_chat_turn(uid, "user", user_msg)
+        memory.save_chat_turn(uid, "assistant", reply)
+        with DATA_LOCK:
+            DATA["raw_chats"].append({
+                "user_id": uid,
+                "user": user_msg,
+                "ai": reply,
+                "source": source,
+                "ts": int(time.time() * 1000),
+            })
+            if len(DATA["raw_chats"]) > 1000:
+                DATA["raw_chats"] = DATA["raw_chats"][-1000:]
+        save_data()
 
-    return ChatResp(reply=reply, source=source, confidence=confidence, sources=sources)
+        return ChatResp(reply=reply, source=source, confidence=float(confidence), sources=sources)
+    except Exception as e:
+        print("[chat] ERROR:", e)
+        traceback.print_exc()
+        return ChatResp(
+            reply="Maaf, terjadi kesalahan internal saat memproses pesan.",
+            source="error",
+            confidence=0.0,
+        )
 
 
 @app.post("/teach")
 def teach(req: TeachReq):
     uid = str(req.user_id)
     updates, ack = memory.extract_and_store(uid, req.fact)
-    reply = req.ai.strip() or ack or f"Baik, saya ingat: {req.fact}"
+    reply = (req.ai or "").strip() or ack or f"Baik, saya ingat: {req.fact}"
     enqueue_curated(uid, req.fact, reply)
     return {"stored": True, "reply": reply}
 
@@ -412,7 +449,7 @@ def run_eval_endpoint():
     r_kb = kb.search("pertanian", top_k=2)
     tests.append(("kb_retrieval", len(r_kb) > 0))
     res_math = ReasoningEngine.try_solve("12 * 4 + 8")
-    tests.append(("reasoning_math", res_math.get("handled") and "56" in res_math.get("answer", "")))
+    tests.append(("reasoning_math", bool(res_math.get("handled")) and "56" in res_math.get("answer", "")))
     ev_bad = SelfEvaluator.evaluate("apa itu pertanian", "asdfasdfasdf", r_kb, [])
     tests.append(("evaluator_rejects_gibberish", not ev_bad["passed"]))
     passed = sum(1 for _, ok in tests if ok)
@@ -426,4 +463,4 @@ def startup():
 
 
 if __name__ == "__main__":
-    uvicorn.run(app, host="127.0.0.1", port=8000, log_level="warning")
+    uvicorn.run(app, host="127.0.0.1", port=8000, log_level="info")
