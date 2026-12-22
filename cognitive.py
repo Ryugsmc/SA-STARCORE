@@ -79,6 +79,22 @@ def write_json_atomic(path, data):
     os.replace(tmp, path)
 
 
+def compress_history(history, max_chars=280):
+    if not history:
+        return ""
+    key_tokens = []
+    for h in reversed(history):
+        for w in raw_tokens(h.get("content", "")):
+            if w not in STOPWORDS and len(w) >= 4 and w not in key_tokens:
+                key_tokens.append(w)
+        if len(key_tokens) >= 18:
+            break
+    if not key_tokens:
+        return ""
+    summary = " ".join(key_tokens[:18])
+    return summary[:max_chars]
+
+
 class HybridKnowledgeBase:
     def __init__(self, knowledge_dir):
         self.knowledge_dir = knowledge_dir
@@ -162,10 +178,25 @@ class HybridKnowledgeBase:
             score += weight * idf * (f * (k1 + 1)) / max(denom, 1e-6)
         return score
 
+    def _rerank(self, query, candidates):
+        q_toks = set(normalize_tokens(query))
+        ranked = []
+        for s, i in candidates:
+            item = self.chunks[i]
+            text = item["text"]
+            toks = set(normalize_tokens(text))
+            overlap = len(q_toks & toks) / max(1, len(q_toks))
+            first_boost = 0.15 if text.lower().startswith("ai ") else 0.0
+            answer_boost = 0.2 if (" adalah " in text.lower() or " ialah " in text.lower()) else 0.0
+            score = s * (1.0 + overlap) + first_boost + answer_boost
+            ranked.append((score, s, i, item))
+        ranked.sort(reverse=True)
+        return ranked
+
     def search(self, query, top_k=3, min_score=0.15, source_filter=None):
         if not self.chunks:
             return []
-        scored = []
+        raw_scored = []
         for i in range(len(self.chunks)):
             if source_filter:
                 src = self.chunks[i].get("source", "").lower()
@@ -173,22 +204,21 @@ class HybridKnowledgeBase:
                     continue
             s = self._bm25(query, i)
             if s > 0:
-                scored.append((s, i))
-        if not scored:
+                raw_scored.append((s, i))
+        if not raw_scored:
             return []
-        scored.sort(reverse=True)
-        max_s = scored[0][0]
+        reranked = self._rerank(query, raw_scored)
+        max_raw = max(r[1] for r in reranked)
         results = []
-        for s, i in scored:
-            norm = s / max_s
+        for final_s, raw_s, i, item in reranked:
+            norm = raw_s / max_raw
             if norm < min_score and results:
                 break
-            item = self.chunks[i]
             results.append({
                 "text": item["text"],
                 "source": item["source"],
-                "score": round(norm, 4),
-                "raw_score": round(s, 4),
+                "score": round(final_s / reranked[0][0], 4),
+                "raw_score": round(raw_s, 4),
             })
             if len(results) >= top_k:
                 break
@@ -201,10 +231,13 @@ class HybridKnowledgeBase:
         best_sent = None
         best_score = -1.0
         for res in results:
-            for sent in split_sentences(res["text"]):
+            sents = split_sentences(res["text"])
+            for idx, sent in enumerate(sents):
                 s_toks = set(normalize_tokens(sent))
                 overlap = len(q_toks & s_toks)
-                score = overlap + res["score"] * 0.5
+                position_bonus = 0.3 * (1.0 - idx / max(1, len(sents)))
+                answer_bonus = 0.2 if re.search(r"\b(adalah|ialah|merupakan)\b", sent.lower()) else 0.0
+                score = overlap + res["score"] * 0.5 + position_bonus + answer_bonus
                 if score > best_score:
                     best_score = score
                     best_sent = (sent, res["source"])
@@ -327,8 +360,21 @@ class LayeredMemory:
 
 class ReasoningEngine:
     @staticmethod
+    def _normalize_math_text(text):
+        t = text.lower()
+        t = t.replace("×", "*").replace("✕", "*").replace("÷", "/")
+        t = t.replace("−", "-").replace("–", "-").replace("—", "-")
+        t = t.replace("^", "**")
+        t = t.replace("pangkat", "**")
+        t = re.sub(r"\b(tambah|ditambah|plus)\b", "+", t)
+        t = re.sub(r"\b(kurang|dikurang|minus)\b", "-", t)
+        t = re.sub(r"\b(kali|dikali|times)\b", "*", t)
+        t = re.sub(r"\b(bagi|dibagi|divided by)\b", "/", t)
+        t = re.sub(r"(?<=\d)\s*x\s*(?=\d)", "*", t)
+        return t
+
+    @staticmethod
     def _safe_eval_math(expr):
-        expr = expr.replace("^", "**")
         node = ast.parse(expr, mode="eval")
 
         def ev(n):
@@ -364,28 +410,19 @@ class ReasoningEngine:
     @classmethod
     def try_solve(cls, query):
         q = query.strip()
-        low = q.lower()
-        low = re.sub(r"\b(tambah|ditambah|plus)\b", "+", low)
-        low = re.sub(r"\b(kurang|dikurang|minus)\b", "-", low)
-        low = re.sub(r"\b(kali|dikali|times)\b", "*", low)
-        low = re.sub(r"\b(bagi|dibagi|divided by)\b", "/", low)
-        low = re.sub(r"\b(pangkat)\b", "**", low)
-
-        m = re.search(
-            r"(-?\d+(?:\.\d+)?\s*(?:\+|\-|\*|/|\*\*|%)\s*-?\d+(?:\.\d+)?(?:\s*(?:\+|\-|\*|/|%)\s*-?\d+(?:\.\d+)?)*)",
-            low,
-        )
-        if m:
-            expr = m.group(1).strip()
-            if re.fullmatch(r"[0-9\.\+\-\*/%\(\)\s]+|\*\*", expr):
+        low = cls._normalize_math_text(q)
+        expr_match = re.search(r"[-+*/%().\d\s]+", low)
+        if expr_match:
+            candidate = re.sub(r"\s+", "", expr_match.group(0).strip())
+            if re.search(r"\d", candidate) and re.search(r"[-+*/%]", candidate):
                 try:
-                    val = cls._safe_eval_math(expr)
+                    val = cls._safe_eval_math(candidate)
                     if isinstance(val, float) and val.is_integer():
                         val = int(val)
                     return {
                         "handled": True,
-                        "answer": f"Hasil perhitungan: {expr} = {val}",
-                        "steps": f"1) Ekstrak ekspresi: {expr}\n2) Evaluasi aritmetika: {val}",
+                        "answer": f"Hasil perhitungan: {q} = {val}",
+                        "steps": f"1) Normalisasi ekspresi: {candidate}\n2) Evaluasi aritmetika: {val}",
                         "confidence": 0.99,
                         "source": "reasoning",
                     }
@@ -443,10 +480,12 @@ class ContextEngine:
             return "STATUS"
         if re.search(r"\b(evaluasi|benchmark|test)\b", t):
             return "EVAL"
-        if re.search(r"\d+\s*[\+\-\*/\^%]\s*\d+|\b(berapa|hitung|hasil dari)\b", t):
+        if re.search(r"\d+\s*[+\-*/^%×÷]\s*\d+|\b(berapa|hitung|hasil dari)\b", t):
             return "REASONING"
         if re.search(r"\b(jelaskan|apa itu|apa yang|bagaimana|kenapa|mengapa|kapan|dimana)\b", t):
             return "QUESTION"
+        if re.match(r"^(wow|keren|mantap|bagus|hebat|makasih|terima kasih|thanks)\b", t):
+            return "CHAT"
         return "CHAT"
 
     @staticmethod
@@ -470,18 +509,15 @@ class ContextEngine:
         model_cfg = cfg.get("model", cfg)
         max_len = max(8, int(model_cfg["context_len"]) - 1)
         vocab_cap = max(1, int(model_cfg["vocab_size"]) - 1)
+        summary = compress_history(history)
         tail = f"User: {user_msg}\nAI:"
         parts = [identity_line]
         if facts:
             parts.append("Fakta: " + " | ".join(facts))
         if knowledge_chunks:
             parts.append("Konteks: " + " ".join(knowledge_chunks))
-        hist_parts = []
-        for h in history:
-            role = "User" if h.get("role") == "user" else "AI"
-            hist_parts.append(f"{role}: {h.get('content', '')[:160]}")
-        if hist_parts:
-            parts.append("Riwayat: " + " || ".join(hist_parts[-4:]))
+        if summary:
+            parts.append("Ringkasan riwayat: " + summary)
         parts.append(tail)
         full = "\n".join(parts)
         try:
@@ -546,9 +582,7 @@ class SelfEvaluator:
                 "fallback": "Maaf, model saya belum cukup terlatih untuk topik itu. Tambahkan pengetahuan di folder knowledge/ atau ajari dengan 'ingat ya ...'.",
             }
 
-        score = 0.5
-        if q_overlap > 0.05:
-            score += 0.2
+        supported = False
         if knowledge_results:
             best_ov = 0.0
             for kr in knowledge_results:
@@ -556,11 +590,32 @@ class SelfEvaluator:
                 ov = len(c_toks & ktoks) / max(1, len(c_toks))
                 best_ov = max(best_ov, ov)
             if best_ov > 0.15:
-                score += 0.2
+                supported = True
         if facts and any(f.split(":")[-1].strip().lower() in cand.lower() for f in facts):
-            score += 0.1
+            supported = True
+
+        if not supported:
+            grounded = SelfEvaluator.pick_grounded(query, knowledge_results, facts)
+            if grounded:
+                return {
+                    "passed": False,
+                    "score": 0.25,
+                    "reasons": ["tidak didukung bukti"],
+                    "fallback": grounded["text"],
+                    "source": grounded["source"],
+                }
+            return {
+                "passed": False,
+                "score": 0.15,
+                "reasons": ["tidak didukung bukti"],
+                "fallback": "Maaf, saya tidak memiliki bukti yang cukup untuk menjawab itu.",
+            }
+
+        score = 0.6
+        if q_overlap > 0.05:
+            score += 0.25
         score = min(1.0, score)
-        return {"passed": score >= 0.6, "score": round(score, 3), "reasons": []}
+        return {"passed": True, "score": round(score, 3), "reasons": [], "supported": True}
 
     @staticmethod
     def pick_grounded(query, knowledge_results, facts):
