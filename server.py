@@ -20,6 +20,7 @@ with open("config.json", "r", encoding="utf-8") as f:
 
 CFG.setdefault("recall_top", 2)
 CFG.setdefault("recall_min_score", 0.2)
+CFG.setdefault("steps_per_chat", 4)
 
 tok = BPETokenizer(CFG["vocab_file"], CFG["model"]["vocab_size"])
 model = Transformer(CFG["model"])
@@ -219,10 +220,7 @@ def train_step(pairs):
         x, y = make_batch(texts)
         if x is None:
             continue
-        logits, loss, _ = model(x, y) if isinstance(model(x, y), tuple) and len(model(x, y)) == 3 else (None, None, None)
-        logits, loss = model(x, y) if not (isinstance(model(x, y), tuple) and len(model(x, y)) == 3) else (None, None)
-        if loss is None:
-            logits, loss, _ = model(x, y)
+        logits, loss, _ = model(x, y)
         (loss / accum).backward()
         total_loss += loss.item()
         n += 1
@@ -300,7 +298,18 @@ def train(req: TrainReq):
         DATA["pairs"].append({"user": req.user, "ai": req.ai, "ts": int(time.time() * 1000)})
         with open(CFG["data_file"], "w", encoding="utf-8") as f:
             json.dump(DATA, f)
-    return {"queued": True, "pending": pending_pairs}
+    steps = int(CFG.get("steps_per_chat", 4))
+    try:
+        for _ in range(steps):
+            train_step([item])
+        with train_lock:
+            if train_queue and train_queue[-1] is item:
+                train_queue.pop()
+                pending_pairs = max(0, pending_pairs - 1)
+        save_weights()
+    except Exception as e:
+        print(f"[train] direct error: {e}")
+    return {"queued": True, "pending": pending_pairs, "steps": model.step}
 
 
 @app.post("/fact")
@@ -352,7 +361,7 @@ def status():
 def startup():
     rebuild_knowledge_index()
     threading.Thread(target=background_trainer, daemon=True).start()
-    print(f"[engine] ready params={model.param_count():,} vocab={len(tok.tokens)} chunks={len(CHUNKS)}")
+    print(f"[engine] ready params={model.param_count():,} vocab={len(tok.tokens)} chunks={len(CHUNKS)} steps_per_chat={CFG['steps_per_chat']}")
 
 
 if __name__ == "__main__":
