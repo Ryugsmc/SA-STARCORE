@@ -1,19 +1,8 @@
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 
 const CFG = JSON.parse(readFileSync('./config.json', 'utf8'));
 const VPS = JSON.parse(readFileSync('./config.vps.json', 'utf8'));
 const ENGINE = VPS.engine_url;
-
-function loadData() {
-  if (existsSync(CFG.data_file)) {
-    return JSON.parse(readFileSync(CFG.data_file, 'utf8'));
-  }
-  return { pairs: [], facts: [] };
-}
-
-function saveData(data) {
-  writeFileSync(CFG.data_file, JSON.stringify(data));
-}
 
 async function tg(method, body) {
   const res = await fetch(`https://api.telegram.org/bot${VPS.bot_token}/${method}`, {
@@ -49,19 +38,10 @@ const busy = new Set();
 function keyboard() {
   return {
     inline_keyboard: [
-      [{ text: '📊 Status', callback_data: 'act:status' }, { text: '🎓 Latih', callback_data: 'act:train' }],
-      [{ text: '💾 Simpan', callback_data: 'act:save' }],
+      [{ text: '👍 Akurat', callback_data: 'act:good' }, { text: '👎 Koreksi', callback_data: 'act:bad' }],
+      [{ text: '📊 Status', callback_data: 'act:status' }, { text: '🧠 Evaluasi', callback_data: 'act:eval' }],
     ],
   };
-}
-
-function detectIntent(text) {
-  const t = text.toLowerCase();
-  if (/^(ingat|catat|tolong ingat)[\s,:]/.test(t)) return 'TEACH';
-  if (/(status|gimana kabar|udah belajar|statistik)/.test(t)) return 'STATUS';
-  if (/(latih|belajar sekarang|training)/.test(t)) return 'TRAIN';
-  if (/(simpan|save weights)/.test(t)) return 'SAVE';
-  return 'CHAT';
 }
 
 async function handleText(update) {
@@ -76,54 +56,16 @@ async function handleText(update) {
 
   try {
     await tg('sendChatAction', { chat_id: chatId, action: 'typing' });
-    const intent = detectIntent(text);
-
-    if (intent === 'TEACH') {
-      const fact = text.replace(/^(ingat(\s+ya)?|catat|tolong ingat)[\s,:]+/i, '').trim() || text;
-      await engine('/fact', { user_id: userId, fact });
-      await engine('/train', { user: fact, ai: fact });
-      const data = loadData();
-      data.pairs.push({ user: fact, ai: fact, ts: Date.now() });
-      if (!data.facts) data.facts = [];
-      data.facts.push({ user_id: userId, fact, ts: Date.now() });
-      saveData(data);
-      await tg('sendMessage', { chat_id: chatId, text: `✅ Dicatat:\n"${fact}"` });
-      return;
-    }
-
-    if (intent === 'STATUS') {
-      const s = await engineGet('/status');
-      await tg('sendMessage', {
-        chat_id: chatId,
-        text: [
-          '📊 SA Star core-1',
-          `Params: ${s.params.toLocaleString()}`,
-          `Step: ${s.step}`,
-          `Vocab: ${s.vocab}`,
-          `Fakta: ${s.facts}`,
-          `Chunks: ${s.chunks}`,
-          `Pending train: ${s.pending}`,
-        ].join('\n'),
-      });
-      return;
-    }
-
-    if (intent === 'TRAIN') {
-      const r = await engine('/ingest');
-      await tg('sendMessage', { chat_id: chatId, text: `⏳ ${r.queued} pairs masuk antrean. Chunks: ${r.chunks}` });
-      return;
-    }
-
-    if (intent === 'SAVE') {
-      await engine('/save');
-      await tg('sendMessage', { chat_id: chatId, text: '💾 Weights disimpan.' });
-      return;
-    }
-
     const r = await engine('/chat', { user_id: userId, message: text });
-    const reply = (r.reply || '').trim() || '(belum ada jawaban)';
-    await tg('sendMessage', { chat_id: chatId, text: reply, reply_markup: keyboard() });
-    await engine('/train', { user: text, ai: reply }).catch(() => {});
+    let reply = (r.reply || '').trim() || '(belum ada jawaban)';
+    if (r.sources && r.sources.length) {
+      reply += `\n\n📚 Sumber: ${[...new Set(r.sources)].join(', ')}`;
+    }
+    await tg('sendMessage', {
+      chat_id: chatId,
+      text: reply,
+      reply_markup: keyboard(),
+    });
   } catch (e) {
     console.error('handler:', e);
     await tg('sendMessage', { chat_id: chatId, text: '⚠️ ' + e.message }).catch(() => {});
@@ -136,6 +78,7 @@ async function handleCallback(update) {
   const cb = update.callback_query;
   if (!cb) return;
   const chatId = cb.message.chat.id;
+  const userId = String(cb.from.id);
   const action = cb.data.split(':')[1];
   await tg('answerCallbackQuery', { callback_query_id: cb.id }).catch(() => {});
 
@@ -144,14 +87,41 @@ async function handleCallback(update) {
       const s = await engineGet('/status');
       await tg('sendMessage', {
         chat_id: chatId,
-        text: `📊 step ${s.step} | params ${s.params.toLocaleString()} | facts ${s.facts} | chunks ${s.chunks} | pending ${s.pending}`,
+        text: [
+          '📊 SA Star core-1',
+          `Params: ${s.params.toLocaleString()}`,
+          `Step: ${s.step}`,
+          `Vocab: ${s.vocab}`,
+          `Fakta: ${s.facts}`,
+          `Chunks: ${s.chunks}`,
+          `Curated: ${s.curated_pairs}`,
+          `Pending: ${s.pending}`,
+        ].join('\n'),
       });
-    } else if (action === 'train') {
-      const r = await engine('/ingest');
-      await tg('sendMessage', { chat_id: chatId, text: `⏳ ${r.queued} pairs masuk antrean.` });
-    } else if (action === 'save') {
-      await engine('/save');
-      await tg('sendMessage', { chat_id: chatId, text: '💾 Disimpan.' });
+    } else if (action === 'eval') {
+      const ev = await engine('/eval', {});
+      await tg('sendMessage', {
+        chat_id: chatId,
+        text: `🧪 Evaluasi: ${ev.passed}/${ev.total} lolos\n` +
+          ev.details.map((d) => `${d.ok ? '✅' : '❌'} ${d.name}`).join('\n'),
+      });
+    } else if (action === 'good') {
+      const replyText = cb.message.text || '';
+      await engine('/feedback', {
+        user_id: userId,
+        user_msg: 'feedback',
+        ai_msg: replyText,
+        rating: 1,
+      });
+      await tg('sendMessage', { chat_id: chatId, text: '👍 Disimpan ke data kurasi.' });
+    } else if (action === 'bad') {
+      await engine('/feedback', {
+        user_id: userId,
+        user_msg: 'feedback',
+        ai_msg: cb.message.text || '',
+        rating: -1,
+      });
+      await tg('sendMessage', { chat_id: chatId, text: '👎 Dicatat, tidak dimasukkan ke training.' });
     }
   } catch (e) {
     console.error('cb:', e);
