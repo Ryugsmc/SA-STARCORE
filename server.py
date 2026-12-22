@@ -291,9 +291,6 @@ def chat(req: ChatReq):
 def train(req: TrainReq):
     global pending_pairs
     item = {"user": req.user, "ai": req.ai}
-    with train_lock:
-        train_queue.append(item)
-        pending_pairs += 1
     with DATA_LOCK:
         DATA["pairs"].append({"user": req.user, "ai": req.ai, "ts": int(time.time() * 1000)})
         with open(CFG["data_file"], "w", encoding="utf-8") as f:
@@ -302,10 +299,6 @@ def train(req: TrainReq):
     try:
         for _ in range(steps):
             train_step([item])
-        with train_lock:
-            if train_queue and train_queue[-1] is item:
-                train_queue.pop()
-                pending_pairs = max(0, pending_pairs - 1)
         save_weights()
     except Exception as e:
         print(f"[train] direct error: {e}")
@@ -341,6 +334,7 @@ def save():
     save_weights()
     return {"saved": True}
 
+
 @app.post("/reload")
 def reload_config():
     global CFG
@@ -350,7 +344,7 @@ def reload_config():
         if k in new_cfg:
             CFG[k] = new_cfg[k]
     rebuild_knowledge_index()
-    return {"reloaded": True, "chunks": len(CHUNKS)}
+    return {"reloaded": True, "chunks": len(CHUNKS), "steps_per_chat": CFG["steps_per_chat"]}
 
 
 @app.get("/status", response_model=StatusResp)
