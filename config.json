@@ -10,24 +10,14 @@
   "recall_top": 2,
   "recall_min_score": 0.2,
   "model": {
-  "vocab_size": 2048,
-  "context_len": 128,
-  "embed_dim": 128,
-  "num_heads": 4,
-  "num_layers": 2,
-  "ffn_dim": 512,
-  "dropout": 0.1,
-  "label_smoothing": 0.05
-},
-  "model": {
-  "vocab_size": 2048,
-  "context_len": 128,
-  "embed_dim": 128,
-  "num_heads": 4,
-  "num_layers": 2,
-  "ffn_dim": 512,
-  "dropout": 0.1,
-  "label_smoothing": 0.05
+    "vocab_size": 2048,
+    "context_len": 128,
+    "embed_dim": 128,
+    "num_heads": 4,
+    "num_layers": 2,
+    "ffn_dim": 512,
+    "dropout": 0.1,
+    "label_smoothing": 0.05
   },
   "train": {
     "batch_size": 8,
