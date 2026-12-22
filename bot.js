@@ -2,14 +2,15 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 
 const CFG = JSON.parse(readFileSync('./config.json', 'utf8'));
-const ENGINE = CFG.engine_url;
+const VPS = JSON.parse(readFileSync('./config.vps.json', 'utf8'));
+const ENGINE = VPS.engine_url;
 const REPO_DIR = process.cwd();
 
 function loadData() {
   if (existsSync(CFG.data_file)) {
     return JSON.parse(readFileSync(CFG.data_file, 'utf8'));
   }
-  return { pairs: [] };
+  return { pairs: [], facts: [] };
 }
 
 function saveData(data) {
@@ -22,9 +23,8 @@ function checkUpdate() {
     const local = execSync('git rev-parse HEAD', { cwd: REPO_DIR }).toString().trim();
     const remote = execSync('git rev-parse origin/main', { cwd: REPO_DIR }).toString().trim();
     if (local !== remote) {
-      console.log('[self-update] perubahan terdeteksi, pull...');
+      console.log('[self-update] pull...');
       execSync('git pull origin main', { cwd: REPO_DIR, stdio: 'ignore' });
-      console.log('[self-update] restart engine + bot...');
       try { execSync('pkill -f server.py', { stdio: 'ignore' }); } catch {}
       setTimeout(() => {
         try {
@@ -33,14 +33,13 @@ function checkUpdate() {
         process.exit(0);
       }, 1500);
     }
-  } catch (e) {
-  }
+  } catch (e) {}
 }
 
 setInterval(checkUpdate, 30000);
 
 async function tg(method, body) {
-  const res = await fetch(`https://api.telegram.org/bot${CFG.bot_token}/${method}`, {
+  const res = await fetch(`https://api.telegram.org/bot${VPS.bot_token}/${method}`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
@@ -104,9 +103,12 @@ async function handleText(update) {
 
     if (intent === 'TEACH') {
       const fact = text.replace(/^(ingat(\s+ya)?|catat|tolong ingat)[\s,:]+/i, '').trim() || text;
+      await engine('/fact', { user_id: userId, fact });
       await engine('/train', { user: fact, ai: fact });
       const data = loadData();
       data.pairs.push({ user: fact, ai: fact, ts: Date.now() });
+      if (!data.facts) data.facts = [];
+      data.facts.push({ user_id: userId, fact, ts: Date.now() });
       saveData(data);
       await tg('sendMessage', { chat_id: chatId, text: `✅ Dicatat:\n"${fact}"` });
       return;
@@ -121,6 +123,8 @@ async function handleText(update) {
           `Params: ${s.params.toLocaleString()}`,
           `Step: ${s.step}`,
           `Vocab: ${s.vocab}`,
+          `Fakta: ${s.facts}`,
+          `Chunks: ${s.chunks}`,
           `Pending train: ${s.pending}`,
         ].join('\n'),
       });
@@ -129,7 +133,7 @@ async function handleText(update) {
 
     if (intent === 'TRAIN') {
       const r = await engine('/ingest');
-      await tg('sendMessage', { chat_id: chatId, text: `⏳ ${r.queued} pairs masuk antrean training.` });
+      await tg('sendMessage', { chat_id: chatId, text: `⏳ ${r.queued} pairs masuk antrean. Chunks: ${r.chunks}` });
       return;
     }
 
@@ -142,10 +146,6 @@ async function handleText(update) {
     const r = await engine('/chat', { user_id: userId, message: text });
     const reply = (r.reply || '').trim() || '(belum ada jawaban)';
     await tg('sendMessage', { chat_id: chatId, text: reply, reply_markup: keyboard() });
-
-    const data = loadData();
-    data.pairs.push({ user: text, ai: reply, ts: Date.now() });
-    saveData(data);
     await engine('/train', { user: text, ai: reply }).catch(() => {});
   } catch (e) {
     console.error('handler:', e);
@@ -167,7 +167,7 @@ async function handleCallback(update) {
       const s = await engineGet('/status');
       await tg('sendMessage', {
         chat_id: chatId,
-        text: `📊 step ${s.step} | params ${s.params.toLocaleString()} | pending ${s.pending}`,
+        text: `📊 step ${s.step} | params ${s.params.toLocaleString()} | facts ${s.facts} | chunks ${s.chunks} | pending ${s.pending}`,
       });
     } else if (action === 'train') {
       const r = await engine('/ingest');
