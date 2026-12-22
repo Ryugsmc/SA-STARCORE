@@ -20,7 +20,7 @@ with open("config.json", "r", encoding="utf-8") as f:
 
 CFG.setdefault("recall_top", 2)
 CFG.setdefault("recall_min_score", 0.2)
-CFG.setdefault("steps_per_chat", 4)
+CFG.setdefault("steps_per_chat", 2)
 
 tok = BPETokenizer(CFG["vocab_file"], CFG["model"]["vocab_size"])
 model = Transformer(CFG["model"])
@@ -242,21 +242,6 @@ def train_step(pairs):
     return total_loss / max(n, 1)
 
 
-def background_trainer():
-    while True:
-        time.sleep(2)
-        with train_lock:
-            batch = train_queue[:16]
-            if not batch:
-                continue
-            del train_queue[: len(batch)]
-        try:
-            loss = train_step(batch)
-            print(f"[bg] trained {len(batch)} pairs loss={loss:.4f}")
-        except Exception as e:
-            print(f"[bg] error: {e}")
-
-
 @app.post("/chat", response_model=ChatResp)
 def chat(req: ChatReq):
     recalled_knowledge = recall_knowledge(req.message)
@@ -295,7 +280,7 @@ def train(req: TrainReq):
         DATA["pairs"].append({"user": req.user, "ai": req.ai, "ts": int(time.time() * 1000)})
         with open(CFG["data_file"], "w", encoding="utf-8") as f:
             json.dump(DATA, f)
-    steps = int(CFG.get("steps_per_chat", 4))
+    steps = int(CFG.get("steps_per_chat", 2))
     try:
         for _ in range(steps):
             train_step([item])
@@ -356,7 +341,7 @@ def status():
         step=model.step,
         vocab=len(tok.tokens),
         pending=pending_pairs,
-        training=len(train_queue) > 0,
+        training=False,
         facts=facts_n,
         chunks=len(CHUNKS),
     )
@@ -365,7 +350,6 @@ def status():
 @app.on_event("startup")
 def startup():
     rebuild_knowledge_index()
-    threading.Thread(target=background_trainer, daemon=True).start()
     print(f"[engine] ready params={model.param_count():,} vocab={len(tok.tokens)} chunks={len(CHUNKS)} steps_per_chat={CFG['steps_per_chat']}")
 
 
