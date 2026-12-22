@@ -410,11 +410,11 @@ class ReasoningEngine:
             a, b = universal
             c, d = instance
             e, f = question
-            if c == a and d == b and e == c and f == b:
+            if d == a and e == c and f == b:
                 return {
                     "handled": True,
                     "answer": f"Ya, benar. Karena semua {a} adalah {b}, dan {c} adalah {a}, maka {e} adalah {f}.",
-                    "steps": f"Premis 1: semua {a} -> {b}; Premis 2: {c} -> {a}; Kesimpulan: {e} -> {f}",
+                    "steps": f"Premis 1: semua {a} -> {b}; Premis 2: {c} -> {a}; Kesimpulan: {e} -> {b}",
                     "confidence": 0.95,
                     "source": "reasoning",
                 }
@@ -465,8 +465,6 @@ class ContextEngine:
     def build_prompt(tokenizer, cfg, identity_line, facts, knowledge_chunks, history, user_msg):
         max_len = int(cfg["context_len"]) - 1
         tail = f"User: {user_msg}\nAI:"
-        tail_ids = tokenizer.encode(tail)
-        budget = max(16, max_len - len(tail_ids))
         parts = [identity_line]
         if facts:
             parts.append("Fakta: " + " | ".join(facts))
