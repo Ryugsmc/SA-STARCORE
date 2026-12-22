@@ -1,7 +1,9 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { execSync } from 'node:child_process';
 
 const CFG = JSON.parse(readFileSync('./config.json', 'utf8'));
 const ENGINE = CFG.engine_url;
+const REPO_DIR = process.cwd();
 
 function loadData() {
   if (existsSync(CFG.data_file)) {
@@ -13,6 +15,29 @@ function loadData() {
 function saveData(data) {
   writeFileSync(CFG.data_file, JSON.stringify(data));
 }
+
+function checkUpdate() {
+  try {
+    execSync('git fetch origin main', { cwd: REPO_DIR, stdio: 'ignore' });
+    const local = execSync('git rev-parse HEAD', { cwd: REPO_DIR }).toString().trim();
+    const remote = execSync('git rev-parse origin/main', { cwd: REPO_DIR }).toString().trim();
+    if (local !== remote) {
+      console.log('[self-update] perubahan terdeteksi, pull...');
+      execSync('git pull origin main', { cwd: REPO_DIR, stdio: 'ignore' });
+      console.log('[self-update] restart engine + bot...');
+      try { execSync('pkill -f server.py', { stdio: 'ignore' }); } catch {}
+      setTimeout(() => {
+        try {
+          execSync('bash -c "cd ' + REPO_DIR + ' && source venv/bin/activate && setsid nohup python3 server.py > engine.log 2>&1 < /dev/null &"');
+        } catch {}
+        process.exit(0);
+      }, 1500);
+    }
+  } catch (e) {
+  }
+}
+
+setInterval(checkUpdate, 30000);
 
 async function tg(method, body) {
   const res = await fetch(`https://api.telegram.org/bot${CFG.bot_token}/${method}`, {
