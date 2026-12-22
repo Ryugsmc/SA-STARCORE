@@ -1,6 +1,4 @@
-import json
 import os
-import sys
 import torch
 
 from tokenizer import BPETokenizer
@@ -19,7 +17,7 @@ def test_tokenizer_roundtrip():
     tok = BPETokenizer("vocab.json", 3072)
     samples = [
         "Halo dunia!",
-        "Nama saya Mamat.\nSaya tinggal di Jakarta.",
+        "Nama saya Budi.\nSaya tinggal di Jakarta.",
         "1+1 = 2; 10 / 2 = 5",
         "Karakter unik: é, ñ, 日本語.",
     ]
@@ -79,11 +77,10 @@ def test_knowledge_retrieval():
 def test_memory():
     data = {"facts": [], "notes": [], "chats": {}, "curated_pairs": [], "raw_chats": []}
     mem = LayeredMemory(data, lambda: write_json_atomic("test_mem.json", data))
-    u = []
-    a1, _ = mem.extract_and_store("u1", "nama saya Mamat")
-    a2, _ = mem.extract_and_store("u1", "saya tinggal di Bandung")
-    a3, _ = mem.extract_and_store("u1", "nama saya Mamat Buldoser")
-    assert any(f["attribute"] == "nama" and f["value"] == "Mamat Buldoser" for f in data["facts"])
+    mem.extract_and_store("u1", "nama saya Budi")
+    mem.extract_and_store("u1", "saya tinggal di Bandung")
+    mem.extract_and_store("u1", "nama saya Budi Santoso")
+    assert any(f["attribute"] == "nama" and f["value"] == "Budi Santoso" for f in data["facts"])
     rec = mem.recall_facts("u1", "dimana saya tinggal")
     assert any("Bandung" in r for r in rec)
     if os.path.exists("test_mem.json"):
@@ -94,7 +91,7 @@ def test_memory():
 def test_reasoning():
     r1 = ReasoningEngine.try_solve("berapa 25 * 4 + 10")
     assert r1["handled"] and "110" in r1["answer"]
-    r2 = ReasoningEngine.try_solve("Semua manusia adalah fana. Mamat adalah manusia. Apakah Mamat fana?")
+    r2 = ReasoningEngine.try_solve("Semua manusia adalah fana. Budi adalah manusia. Apakah Budi fana?")
     assert r2["handled"] and "Ya" in r2["answer"]
     print("PASS test_reasoning")
 
