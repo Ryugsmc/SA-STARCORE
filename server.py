@@ -1,7 +1,10 @@
 import json
+import math
 import os
+import re
 import threading
 import time
+from collections import Counter
 from typing import List
 
 import torch
@@ -15,6 +18,9 @@ from tokenizer import BPETokenizer
 with open("config.json", "r", encoding="utf-8") as f:
     CFG = json.load(f)
 
+CFG.setdefault("recall_top", 2)
+CFG.setdefault("recall_min_score", 0.2)
+
 tok = BPETokenizer(CFG["vocab_file"], CFG["model"]["vocab_size"])
 model = Transformer(CFG["model"])
 
@@ -23,8 +29,6 @@ if os.path.exists(CFG["weights_file"]):
     model.load_state_dict(ckpt["model"])
     model.step = ckpt.get("step", 0)
     print(f"[engine] loaded weights step={model.step}")
-else:
-    print("[engine] fresh model, no weights")
 
 optimizer = torch.optim.AdamW(
     model.parameters(),
@@ -36,22 +40,36 @@ train_lock = threading.Lock()
 train_queue: List[dict] = []
 pending_pairs = 0
 
+DATA_LOCK = threading.Lock()
+if os.path.exists(CFG["data_file"]):
+    with open(CFG["data_file"], "r", encoding="utf-8") as f:
+        DATA = json.load(f)
+else:
+    DATA = {"pairs": [], "facts": []}
+if "facts" not in DATA:
+    DATA["facts"] = []
+
 app = FastAPI()
 
 
 class ChatReq(BaseModel):
     user_id: str
     message: str
-    context: str = ""
 
 
 class ChatResp(BaseModel):
     reply: str
+    source: str = "model"
 
 
 class TrainReq(BaseModel):
     user: str
     ai: str
+
+
+class FactReq(BaseModel):
+    user_id: str
+    fact: str
 
 
 class StatusResp(BaseModel):
@@ -60,6 +78,104 @@ class StatusResp(BaseModel):
     vocab: int
     pending: int
     training: bool
+    facts: int
+    chunks: int
+
+
+CHUNKS = []
+CHUNK_IDF = {}
+
+
+def tokenize_for_match(text):
+    return re.findall(r"[a-z0-9]+", text.lower())
+
+
+def rebuild_knowledge_index():
+    global CHUNKS, CHUNK_IDF
+    chunks = []
+    kdir = CFG["knowledge_dir"]
+    if os.path.isdir(kdir):
+        for fn in sorted(os.listdir(kdir)):
+            if not fn.lower().endswith((".txt", ".md", ".text")):
+                continue
+            path = os.path.join(kdir, fn)
+            with open(path, "r", encoding="utf-8", errors="replace") as f:
+                text = f.read()
+            paras = [p.strip() for p in re.split(r"\n\s*\n", text) if p.strip()]
+            cur = []
+            cur_words = 0
+            for p in paras:
+                words = p.split()
+                if len(words) > 120:
+                    if cur:
+                        chunks.append(" ".join(cur))
+                        cur = []
+                        cur_words = 0
+                    for i in range(0, len(words), 120):
+                        chunks.append(" ".join(words[i:i + 120]))
+                    continue
+                if cur_words + len(words) > 120 and cur:
+                    chunks.append(" ".join(cur))
+                    cur = []
+                    cur_words = 0
+                cur.append(p)
+                cur_words += len(words)
+            if cur:
+                chunks.append(" ".join(cur))
+    CHUNKS = chunks
+    df = Counter()
+    for c in chunks:
+        for t in set(tokenize_for_match(c)):
+            df[t] += 1
+    N = max(1, len(chunks))
+    CHUNK_IDF = {t: math.log((N + 1) / (n + 1)) + 1 for t, n in df.items()}
+    print(f"[rag] indexed {len(CHUNKS)} chunks")
+
+
+def recall_knowledge(query):
+    if not CHUNKS:
+        return []
+    q_tokens = set(tokenize_for_match(query))
+    if not q_tokens:
+        return []
+    scored = []
+    for i, c in enumerate(CHUNKS):
+        c_tokens = tokenize_for_match(c)
+        c_set = set(c_tokens)
+        score = 0.0
+        for t in q_tokens:
+            if t in c_set:
+                tf = c_tokens.count(t)
+                score += CHUNK_IDF.get(t, 1.0) * (1.0 + math.log(tf))
+        if score > 0:
+            scored.append((score / math.sqrt(max(1, len(c_set))), i, c))
+    if not scored:
+        return []
+    scored.sort(reverse=True)
+    max_s = scored[0][0]
+    out = []
+    for s, i, c in scored:
+        if s / max_s < CFG["recall_min_score"]:
+            break
+        out.append(c)
+        if len(out) >= CFG["recall_top"]:
+            break
+    return out
+
+
+def recall_facts(user_id, query):
+    with DATA_LOCK:
+        facts = [f["fact"] for f in DATA["facts"] if f.get("user_id") == user_id]
+    if not facts:
+        return []
+    q_tokens = set(tokenize_for_match(query))
+    scored = []
+    for f in facts:
+        f_tokens = set(tokenize_for_match(f))
+        overlap = len(q_tokens & f_tokens)
+        scored.append((overlap, f))
+    scored.sort(key=lambda x: -x[0])
+    return [f for _, f in scored[:3] if _ > 0] or facts[-3:]
 
 
 def save_weights():
@@ -103,7 +219,10 @@ def train_step(pairs):
         x, y = make_batch(texts)
         if x is None:
             continue
-        logits, loss = model(x, y)
+        logits, loss, _ = model(x, y) if isinstance(model(x, y), tuple) and len(model(x, y)) == 3 else (None, None, None)
+        logits, loss = model(x, y) if not (isinstance(model(x, y), tuple) and len(model(x, y)) == 3) else (None, None)
+        if loss is None:
+            logits, loss, _ = model(x, y)
         (loss / accum).backward()
         total_loss += loss.item()
         n += 1
@@ -142,10 +261,15 @@ def background_trainer():
 
 @app.post("/chat", response_model=ChatResp)
 def chat(req: ChatReq):
-    if req.context:
-        prompt = f"konteks {req.context} user {req.message} ai "
-    else:
-        prompt = f"user {req.message} ai "
+    recalled_knowledge = recall_knowledge(req.message)
+    recalled_facts = recall_facts(req.user_id, req.message)
+    prefix_parts = []
+    if recalled_facts:
+        prefix_parts.append("fakta " + " . ".join(recalled_facts))
+    if recalled_knowledge:
+        prefix_parts.append("konteks " + " . ".join(recalled_knowledge))
+    prefix_parts.append(f"user {req.message} ai")
+    prompt = " ".join(prefix_parts)
     ids = tok.encode(prompt, add_special=True)
     idx = torch.tensor([ids], dtype=torch.long)
     out = model.generate(
@@ -157,7 +281,12 @@ def chat(req: ChatReq):
     )
     new_ids = out[0, len(ids):].tolist()
     text = tok.decode(new_ids).strip()
-    return ChatResp(reply=text)
+    is_gibberish = (not text) or len(text) < 4 or re.search(r"(.)\1{8,}", text)
+    if is_gibberish and recalled_knowledge:
+        return ChatResp(reply="Dari pengetahuan: " + recalled_knowledge[0][:600], source="knowledge")
+    if is_gibberish and recalled_facts:
+        return ChatResp(reply="Yang aku ingat: " + "; ".join(recalled_facts), source="facts")
+    return ChatResp(reply=text or "(belum ada jawaban)", source="model")
 
 
 @app.post("/train")
@@ -167,20 +296,35 @@ def train(req: TrainReq):
     with train_lock:
         train_queue.append(item)
         pending_pairs += 1
+    with DATA_LOCK:
+        DATA["pairs"].append({"user": req.user, "ai": req.ai, "ts": int(time.time() * 1000)})
+        with open(CFG["data_file"], "w", encoding="utf-8") as f:
+            json.dump(DATA, f)
     return {"queued": True, "pending": pending_pairs}
+
+
+@app.post("/fact")
+def add_fact(req: FactReq):
+    with DATA_LOCK:
+        DATA["facts"].append({"user_id": req.user_id, "fact": req.fact, "ts": int(time.time() * 1000)})
+        with open(CFG["data_file"], "w", encoding="utf-8") as f:
+            json.dump(DATA, f)
+    return {"stored": True, "total": len(DATA["facts"])}
 
 
 @app.post("/ingest")
 def ingest():
-    if not os.path.exists(CFG["data_file"]):
-        return {"queued": 0}
-    with open(CFG["data_file"], "r", encoding="utf-8") as f:
-        data = json.load(f)
-    pairs = data.get("pairs", [])
+    rebuild_knowledge_index()
     with train_lock:
+        if os.path.exists(CFG["data_file"]):
+            with open(CFG["data_file"], "r", encoding="utf-8") as f:
+                data = json.load(f)
+            pairs = data.get("pairs", [])
+        else:
+            pairs = []
         train_queue.extend(pairs)
         pending_pairs += len(pairs)
-    return {"queued": len(pairs)}
+    return {"queued": len(pairs), "chunks": len(CHUNKS)}
 
 
 @app.post("/save")
@@ -191,19 +335,24 @@ def save():
 
 @app.get("/status", response_model=StatusResp)
 def status():
+    with DATA_LOCK:
+        facts_n = len(DATA.get("facts", []))
     return StatusResp(
         params=model.param_count(),
         step=model.step,
         vocab=len(tok.tokens),
         pending=pending_pairs,
         training=len(train_queue) > 0,
+        facts=facts_n,
+        chunks=len(CHUNKS),
     )
 
 
 @app.on_event("startup")
 def startup():
+    rebuild_knowledge_index()
     threading.Thread(target=background_trainer, daemon=True).start()
-    print(f"[engine] ready params={model.param_count():,} vocab={len(tok.tokens)}")
+    print(f"[engine] ready params={model.param_count():,} vocab={len(tok.tokens)} chunks={len(CHUNKS)}")
 
 
 if __name__ == "__main__":
