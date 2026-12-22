@@ -162,11 +162,15 @@ class HybridKnowledgeBase:
             score += weight * idf * (f * (k1 + 1)) / max(denom, 1e-6)
         return score
 
-    def search(self, query, top_k=3, min_score=0.15):
+    def search(self, query, top_k=3, min_score=0.15, source_filter=None):
         if not self.chunks:
             return []
         scored = []
         for i in range(len(self.chunks)):
+            if source_filter:
+                src = self.chunks[i].get("source", "").lower()
+                if not any(src.startswith(p.lower()) or p.lower() in src for p in source_filter):
+                    continue
             s = self._bm25(query, i)
             if s > 0:
                 scored.append((s, i))
@@ -429,7 +433,7 @@ class ContextEngine:
             return "CHAT"
         if re.match(r"^(halo|hai|hi|hello|pagi|siang|sore|malam|assalamualaikum)\b", t):
             return "GREETING"
-        if re.search(r"\b(siapa kamu|nama kamu|kamu siapa|apa itu sa.?star|sa star core)\b", t):
+        if re.search(r"\b(siapa kamu|nama kamu|kamu siapa|apa itu sa.?star|sa star core|sa starcore)\b", t):
             return "IDENTITY"
         if re.match(r"^(ingat|catat|tolong ingat|lupakan|hapus ingatan)", t) or re.search(
             r"\b(nama saya|nama aku|umur saya|aku tinggal|saya tinggal)\b", t
