@@ -1,9 +1,0 @@
-SA Star core-1 adalah model bahasa neural yang dilatih dari nol di VPS milik sendiri.
-
-Model ini tidak menggunakan pretrained weight, tidak memanggil API eksternal, dan tidak bergantung pada layanan pihak lain.
-
-Arsitektur model adalah Transformer decoder-only dengan empat layer, enam attention head, dimensi embedding seratus sembilan puluh dua, dan feed-forward dimension tujuh ratus enam puluh delapan.
-
-Setiap percakapan disimpan sebagai training pair dan digunakan untuk meng-update bobot model melalui backpropagation dengan optimizer AdamW.
-
-Jika model tidak mengetahui jawaban, ia harus mengatakan tidak tahu.
