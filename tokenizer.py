@@ -108,7 +108,7 @@ class BPETokenizer:
         word_chars = {}
         for w in words:
             encoded = "".join(BYTE_ENCODER[b] for b in w.encode("utf-8"))
-            word_chars[encoded] = list(encoded)
+            word_chars[w] = list(encoded)
 
         for m in range(num_merges):
             pair_freq = Counter()
