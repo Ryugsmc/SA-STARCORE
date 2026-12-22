@@ -1,0 +1,12 @@
+config.json
+data.json
+vocab.json
+weights.pt
+knowledge_index.json
+venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pth
+dataset-*.jsonl
+.DS_Store
