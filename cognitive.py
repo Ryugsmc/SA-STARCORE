@@ -463,7 +463,9 @@ class ContextEngine:
 
     @staticmethod
     def build_prompt(tokenizer, cfg, identity_line, facts, knowledge_chunks, history, user_msg):
-        max_len = int(cfg["context_len"]) - 1
+        model_cfg = cfg.get("model", cfg)
+        max_len = max(8, int(model_cfg["context_len"]) - 1)
+        vocab_cap = max(1, int(model_cfg["vocab_size"]) - 1)
         tail = f"User: {user_msg}\nAI:"
         parts = [identity_line]
         if facts:
@@ -478,13 +480,20 @@ class ContextEngine:
             parts.append("Riwayat: " + " || ".join(hist_parts[-4:]))
         parts.append(tail)
         full = "\n".join(parts)
-        ids = tokenizer.encode(full)
+        try:
+            ids = tokenizer.encode(full, add_special=False, allow_grow=False)
+        except TypeError:
+            ids = tokenizer.encode(full)
         while len(ids) > max_len and len(parts) > 2:
             parts.pop(-2)
             full = "\n".join(parts)
-            ids = tokenizer.encode(full)
+            try:
+                ids = tokenizer.encode(full, add_special=False, allow_grow=False)
+            except TypeError:
+                ids = tokenizer.encode(full)
         if len(ids) > max_len:
             ids = ids[-max_len:]
+        ids = [i if 0 <= i <= vocab_cap else 1 for i in ids]
         return ids
 
 
