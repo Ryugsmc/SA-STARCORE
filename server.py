@@ -21,6 +21,8 @@ with open("config.json", "r", encoding="utf-8") as f:
 CFG.setdefault("recall_top", 3)
 CFG.setdefault("recall_min_score", 0.01)
 CFG.setdefault("steps_per_chat", 2)
+CFG.setdefault("history_turns", 4)
+CFG.setdefault("auto_extract_every", 10)
 
 tok = BPETokenizer(CFG["vocab_file"], CFG["model"]["vocab_size"])
 model = Transformer(CFG["model"])
@@ -46,9 +48,11 @@ if os.path.exists(CFG["data_file"]):
     with open(CFG["data_file"], "r", encoding="utf-8") as f:
         DATA = json.load(f)
 else:
-    DATA = {"pairs": [], "facts": []}
+    DATA = {"pairs": [], "facts": [], "chats": {}}
 if "facts" not in DATA:
     DATA["facts"] = []
+if "chats" not in DATA:
+    DATA["chats"] = {}
 
 app = FastAPI()
 
@@ -85,6 +89,7 @@ class StatusResp(BaseModel):
 
 CHUNKS = []
 CHUNK_IDF = {}
+CHUNK_BIGRAMS = []
 
 
 def tokenize_for_match(text):
@@ -93,8 +98,12 @@ def tokenize_for_match(text):
     return text.split()
 
 
+def bigrams(tokens):
+    return [tokens[i] + " " + tokens[i + 1] for i in range(len(tokens) - 1)]
+
+
 def rebuild_knowledge_index():
-    global CHUNKS, CHUNK_IDF
+    global CHUNKS, CHUNK_IDF, CHUNK_BIGRAMS
     chunks = []
     kdir = CFG["knowledge_dir"]
     if os.path.isdir(kdir):
@@ -128,28 +137,37 @@ def rebuild_knowledge_index():
     CHUNKS = chunks
     df = Counter()
     for c in chunks:
-        for t in set(tokenize_for_match(c)):
+        toks = tokenize_for_match(c)
+        for t in set(toks):
             df[t] += 1
+        for b in set(bigrams(toks)):
+            df[b] += 1
     N = max(1, len(chunks))
     CHUNK_IDF = {t: math.log((N + 1) / (n + 1)) + 1 for t, n in df.items()}
-    print(f"[rag] indexed {len(CHUNKS)} chunks")
+    CHUNK_BIGRAMS = [set(bigrams(tokenize_for_match(c))) for c in chunks]
+    print(f"[rag] indexed {len(CHUNKS)} chunks (unigram+bigram)")
 
 
 def recall_knowledge(query):
     if not CHUNKS:
         return []
-    q_tokens = set(tokenize_for_match(query))
+    q_tokens = tokenize_for_match(query)
     if not q_tokens:
         return []
+    q_set = set(q_tokens)
+    q_bigrams = set(bigrams(q_tokens))
     scored = []
     for i, c in enumerate(CHUNKS):
         c_tokens = tokenize_for_match(c)
         c_set = set(c_tokens)
         score = 0.0
-        for t in q_tokens:
+        for t in q_set:
             if t in c_set:
                 tf = c_tokens.count(t)
                 score += CHUNK_IDF.get(t, 1.0) * (1.0 + math.log(tf))
+        for b in q_bigrams:
+            if b in CHUNK_BIGRAMS[i]:
+                score += CHUNK_IDF.get(b, 1.5) * 2.0
         if score > 0:
             scored.append((score, i, c))
     if not scored:
@@ -171,6 +189,45 @@ def recall_facts(user_id, query):
         scored.append((overlap, f))
     scored.sort(key=lambda x: -x[0])
     return [f for _, f in scored[:3] if _ > 0] or facts[-3:]
+
+
+def get_history(user_id):
+    with DATA_LOCK:
+        hist = DATA["chats"].get(user_id, [])
+    return hist[-CFG["history_turns"] * 2:]
+
+
+def save_chat(user_id, role, content):
+    with DATA_LOCK:
+        if user_id not in DATA["chats"]:
+            DATA["chats"][user_id] = []
+        DATA["chats"][user_id].append({"role": role, "content": content, "ts": int(time.time() * 1000)})
+        if len(DATA["chats"][user_id]) > CFG["history_turns"] * 4:
+            DATA["chats"][user_id] = DATA["chats"][user_id][-CFG["history_turns"] * 4:]
+        with open(CFG["data_file"], "w", encoding="utf-8") as f:
+            json.dump(DATA, f)
+
+
+def auto_extract_facts(user_id):
+    with DATA_LOCK:
+        pairs = [p for p in DATA["pairs"] if p.get("user_id") == user_id][-CFG["auto_extract_every"]:]
+        existing = set(f["fact"].lower() for f in DATA["facts"] if f.get("user_id") == user_id)
+    if len(pairs) < 5:
+        return
+    for p in pairs:
+        u = p.get("user", "").strip()
+        if not u or len(u) < 4:
+            continue
+        lu = u.lower()
+        if any(k in lu for k in ["nama saya", "nama ku", "aku suka", "saya suka", "aku tinggal", "saya tinggal"]):
+            fact = u
+            if fact.lower() in existing:
+                continue
+            with DATA_LOCK:
+                DATA["facts"].append({"user_id": user_id, "fact": fact, "ts": int(time.time() * 1000)})
+                with open(CFG["data_file"], "w", encoding="utf-8") as f:
+                    json.dump(DATA, f)
+            existing.add(fact.lower())
 
 
 def save_weights():
@@ -240,11 +297,17 @@ def train_step(pairs):
 def chat(req: ChatReq):
     recalled_knowledge = recall_knowledge(req.message)
     recalled_facts = recall_facts(req.user_id, req.message)
+    history = get_history(req.user_id)
     prefix_parts = []
     if recalled_facts:
         prefix_parts.append("fakta " + " . ".join(recalled_facts))
     if recalled_knowledge:
         prefix_parts.append("konteks " + " . ".join(recalled_knowledge))
+    for h in history:
+        if h["role"] == "user":
+            prefix_parts.append("user " + h["content"])
+        else:
+            prefix_parts.append("ai " + h["content"])
     prefix_parts.append(f"user {req.message} ai")
     prompt = " ".join(prefix_parts)
     ids = tok.encode(prompt, add_special=True)
@@ -264,11 +327,18 @@ def chat(req: ChatReq):
         or re.search(r"(.)\1{6,}", text)
         or len(set(text.split())) < 4
     )
+    reply = text
+    source = "model"
     if is_gibberish and recalled_knowledge:
-        return ChatResp(reply=recalled_knowledge[0][:800], source="knowledge")
-    if is_gibberish and recalled_facts:
-        return ChatResp(reply="Yang aku ingat: " + "; ".join(recalled_facts), source="facts")
-    return ChatResp(reply=text or "(belum ada jawaban)", source="model")
+        reply = recalled_knowledge[0][:800]
+        source = "knowledge"
+    elif is_gibberish and recalled_facts:
+        reply = "Yang aku ingat: " + "; ".join(recalled_facts)
+        source = "facts"
+    save_chat(req.user_id, "user", req.message)
+    save_chat(req.user_id, "assistant", reply)
+    auto_extract_facts(req.user_id)
+    return ChatResp(reply=reply or "(belum ada jawaban)", source=source)
 
 
 @app.post("/train")
@@ -324,7 +394,7 @@ def reload_config():
     global CFG
     with open("config.json", "r", encoding="utf-8") as f:
         new_cfg = json.load(f)
-    for k in ("temperature", "top_k", "max_gen_tokens", "rep_penalty", "recall_top", "recall_min_score", "steps_per_chat"):
+    for k in ("temperature", "top_k", "max_gen_tokens", "rep_penalty", "recall_top", "recall_min_score", "steps_per_chat", "history_turns", "auto_extract_every"):
         if k in new_cfg:
             CFG[k] = new_cfg[k]
     rebuild_knowledge_index()
