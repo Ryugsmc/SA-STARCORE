@@ -1,4 +1,5 @@
 import ast
+import json
 import math
 import os
 import re
@@ -71,14 +72,8 @@ def split_sentences(text):
 def write_json_atomic(path, data):
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
-        json_dump = __import__("json").dumps(data, ensure_ascii=False)
-        f.write(json_dump)
+        f.write(json.dumps(data, ensure_ascii=False))
     os.replace(tmp, path)
-
-
-def json_dumps(obj):
-    import json
-    return json.dumps(obj, ensure_ascii=False)
 
 
 class HybridKnowledgeBase:
@@ -237,10 +232,9 @@ class LayeredMemory:
 
     def extract_and_store(self, user_id, text):
         t = text.strip()
-        low = t.lower()
         if not t:
             return [], None
-        if re.match(r"^(lupakan|hapus ingatan|reset memori)", low):
+        if re.match(r"^(lupakan|hapus ingatan|reset memori)", t, flags=re.IGNORECASE):
             self.data["facts"] = [f for f in self.data["facts"] if f.get("user_id") != user_id]
             self.data["notes"] = [n for n in self.data["notes"] if n.get("user_id") != user_id]
             self.save_fn()
@@ -258,12 +252,10 @@ class LayeredMemory:
             (r"(?:saya|aku)\s+(tidak suka|benci)\s+([a-zA-Z0-9 _-]{2,60})", "tidak_suka"),
         ]
         for pat, attr in patterns:
-            m = re.search(pat, low)
+            m = re.search(pat, t, flags=re.IGNORECASE)
             if m:
                 if attr in ("suka", "tidak_suka"):
                     val = m.group(2).strip()
-                elif attr == "catatan":
-                    val = m.group(1).strip()
                 else:
                     val = m.group(1).strip()
                 if val:
