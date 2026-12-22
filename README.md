@@ -6,6 +6,7 @@
 
 [![Status WIP](https://img.shields.io/badge/STATUS-WORK%20IN%20PROGRESS-F59E0B?style=for-the-badge&labelColor=111827)](#02--status-proyek--work-in-progress)
 [![From Scratch](https://img.shields.io/badge/ORIGIN-AI%20FROM%20SCRATCH-00F5D4?style=for-the-badge&labelColor=111827)](#01--identitas-ai--fondasi-mandiri)
+[![License GPLv3](https://img.shields.io/badge/LICENSE-GPL%20v3.0-EF4444?style=for-the-badge&labelColor=111827)](#03--pesan-terbuka--batas-klaim)
 [![PyTorch CPU](https://img.shields.io/badge/PYTORCH-CPU-38BDF8?style=for-the-badge&labelColor=111827&logo=pytorch&logoColor=white)](https://pytorch.org/)
 [![Node.js 24](https://img.shields.io/badge/NODE-24.x-22C55E?style=for-the-badge&labelColor=111827&logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Bot API 10.5](https://img.shields.io/badge/BOT%20API-10.5%20RAW-A855F7?style=for-the-badge&labelColor=111827&logo=telegram&logoColor=white)](https://core.telegram.org/bots/api)
@@ -49,7 +50,7 @@
 ```diff
 + BOLEH   : Fork, eksperimen, modifikasi, dan kembangkan sendiri dengan kredit ke Ryugsmc/SA-STARCORE.
 - DILARANG: Rebrand, hapus atribusi, atau mengaku ini hasil rakitan/ide orisinalmu sendiri.
-! CATATAN : Tambahkan file LICENSE di repo untuk perlindungan hak cipta yang lebih mengikat.
+! LISENSI : GNU GPL v3.0 (lihat file LICENSE di root repositori; turunan wajib tetap terbuka sesuai GPL v3.0).
 ```
 
 - **Kontribusi:** Kalau ada perbaikan *bug*, optimasi CPU, atau ide menarik, silakan buka *issue* atau *pull request*.
@@ -101,6 +102,7 @@
 SA-STARCORE/
 ├── knowledge/
 ├── .gitignore
+├── LICENSE
 ├── README.md
 ├── bot.js
 ├── cognitive.py
@@ -193,7 +195,7 @@ python3 test_sa_starcore.py
 > Kalau eksperimen **SA-STARCORE** ini berguna, bikin penasaran, atau kamu pakai buat belajar:
 > - **Follow** [@Ryugsmc](https://github.com/Ryugsmc) buat update eksperimen berikutnya.
 > - **Star (⭐)** repositori ini biar gampang ketemu lagi dan jadi penyemangat lanjut WIP-nya.
-> - **Fork & PR** kalau mau ngembangin sendiri (tetap cantumkan kredit ke `Ryugsmc/SA-STARCORE`).
+> - **Fork & PR** kalau mau ngembangin sendiri (tetap cantumkan kredit ke `Ryugsmc/SA-STARCORE` sesuai GPL v3.0).
 
 - **Maintainer:** [@Ryugsmc](https://github.com/Ryugsmc)
 - **Repository:** [github.com/Ryugsmc/SA-STARCORE](https://github.com/Ryugsmc/SA-STARCORE)
