@@ -1,6 +1,4 @@
 {
-  "bot_token": "ISI_BOT_TOKEN",
-  "engine_url": "http://127.0.0.1:8000",
   "knowledge_dir": "knowledge",
   "data_file": "data.json",
   "vocab_file": "vocab.json",
