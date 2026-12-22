@@ -91,8 +91,7 @@ def compress_history(history, max_chars=280):
             break
     if not key_tokens:
         return ""
-    summary = " ".join(key_tokens[:18])
-    return summary[:max_chars]
+    return " ".join(key_tokens[:18])[:max_chars]
 
 
 class HybridKnowledgeBase:
@@ -186,9 +185,8 @@ class HybridKnowledgeBase:
             text = item["text"]
             toks = set(normalize_tokens(text))
             overlap = len(q_toks & toks) / max(1, len(q_toks))
-            first_boost = 0.15 if text.lower().startswith("ai ") else 0.0
-            answer_boost = 0.2 if (" adalah " in text.lower() or " ialah " in text.lower()) else 0.0
-            score = s * (1.0 + overlap) + first_boost + answer_boost
+            answer_boost = 0.2 if re.search(r"\b(adalah|ialah|merupakan)\b", text.lower()) else 0.0
+            score = s * (1.0 + overlap) + answer_boost
             ranked.append((score, s, i, item))
         ranked.sort(reverse=True)
         return ranked
@@ -231,16 +229,22 @@ class HybridKnowledgeBase:
         best_sent = None
         best_score = -1.0
         for res in results:
-            sents = split_sentences(res["text"])
-            for idx, sent in enumerate(sents):
-                s_toks = set(normalize_tokens(sent))
+            lines = res["text"].split("\n")
+            for idx, line in enumerate(lines):
+                line_clean = line.strip()
+                if not line_clean:
+                    continue
+                if line_clean.lower().startswith("user "):
+                    if idx + 1 < len(lines) and lines[idx + 1].strip().lower().startswith("ai "):
+                        line_clean = lines[idx + 1].strip()[3:].strip()
+                s_toks = set(normalize_tokens(line_clean))
                 overlap = len(q_toks & s_toks)
-                position_bonus = 0.3 * (1.0 - idx / max(1, len(sents)))
-                answer_bonus = 0.2 if re.search(r"\b(adalah|ialah|merupakan)\b", sent.lower()) else 0.0
+                position_bonus = 0.3 * (1.0 - idx / max(1, len(lines)))
+                answer_bonus = 0.2 if re.search(r"\b(adalah|ialah|merupakan)\b", line_clean.lower()) else 0.0
                 score = overlap + res["score"] * 0.5 + position_bonus + answer_bonus
                 if score > best_score:
                     best_score = score
-                    best_sent = (sent, res["source"])
+                    best_sent = (line_clean, res["source"])
         if best_sent:
             return {"text": best_sent[0], "source": best_sent[1]}
         return {"text": results[0]["text"][:500], "source": results[0]["source"]}
@@ -484,8 +488,6 @@ class ContextEngine:
             return "REASONING"
         if re.search(r"\b(jelaskan|apa itu|apa yang|bagaimana|kenapa|mengapa|kapan|dimana)\b", t):
             return "QUESTION"
-        if re.match(r"^(wow|keren|mantap|bagus|hebat|makasih|terima kasih|thanks)\b", t):
-            return "CHAT"
         return "CHAT"
 
     @staticmethod
